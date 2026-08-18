@@ -170,6 +170,17 @@ The gap between those two rows is the point: **0.8 KB** separates a page with no
 
 Lucide's own contribution was checked separately by scanning the built chunks: the four chunks containing any icon code total 13.8 KB gzip *including the application code sharing those chunks*, against a ~1.4 MB full icon set. Tree-shaking is working, which is what `tests/icons.test.ts` exists to keep true — it fails the build if any file imports `lucide-react` outside `src/components/ui/icons.ts`.
 
+### Re-measured after table sorting and filtering (2026-08-18)
+
+| Route | First-load JS (gzip) | Script files |
+|---|---|---|
+| `/forbidden` | 169.5 KB | 8 |
+| `/login` | 170.3 KB | 9 |
+
+Byte-identical to the previous measurement. Sorting and filtering add **no** client JavaScript: column headers are `<Link>`s and the filter form is a plain `<form method="get">`, so both are page navigations handled on the server. That is the reason the feature was built on URL params rather than client-side state — and it is also what makes sorting correct across pagination, since the database orders the whole result set rather than the 25 rows already in the browser.
+
+Measure against `npm run start`, never `npm run dev` — dev bundles are unminified and carry the HMR runtime, which reports roughly 4.6× the real figure.
+
 ## Project layout
 
 ```
