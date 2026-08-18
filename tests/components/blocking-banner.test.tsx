@@ -30,4 +30,30 @@ describe("BlockingBanner", () => {
     render(<BlockingBanner title="Low stock" reason="Only 2.000 kg remaining" variant="warning" />);
     expect(screen.getByRole("alert")).toHaveClass("text-warn");
   });
+
+  it("shows an icon alongside the text, hidden from screen readers", () => {
+    const { container } = render(
+      <BlockingBanner title="Sale rejected" reason="Insufficient stock for Scamorza." />,
+    );
+    const svg = container.querySelector("svg");
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("lists every problem at once, as RF-12 requires", () => {
+    render(
+      <BlockingBanner
+        title="The sale could not be saved"
+        reason="Fix the problems below and try again."
+        details={[
+          "Customer is required.",
+          "Sale date is required.",
+          "Line 2: quantity is required.",
+        ]}
+      />,
+    );
+    expect(screen.getByText("Customer is required.")).toBeInTheDocument();
+    expect(screen.getByText("Sale date is required.")).toBeInTheDocument();
+    expect(screen.getByText("Line 2: quantity is required.")).toBeInTheDocument();
+  });
 });
