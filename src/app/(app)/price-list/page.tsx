@@ -5,6 +5,8 @@ import { can } from "@/lib/auth/permissions";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Money } from "@/components/ui/money";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TableFilters, type FilterField } from "@/components/ui/table-filters";
+import { parseSort } from "@/lib/table-params";
 import { PriceEditRow } from "./price-edit-row";
 import { ProductNameCell } from "./product-name-cell";
 import { DeleteProductButton } from "./delete-product-button";
@@ -18,7 +20,33 @@ interface ProductRow {
   everSold: boolean;
 }
 
-export default async function PriceListPage() {
+/**
+ * Only name and unit are sortable. The two price columns are assembled in JS
+ * from a filtered `prices` relation (one ListPrice row per customer type), and
+ * Prisma cannot order by that — so those headers stay plain text rather than
+ * offer a sort that would silently order by something else.
+ */
+const SORTABLE = ["name", "unit"] as const;
+
+const FILTERS: FilterField[] = [
+  { kind: "text", name: "q", label: "Product", placeholder: "Search by name" },
+  {
+    kind: "select",
+    name: "unit",
+    label: "Unit",
+    options: [
+      { value: "", label: "All" },
+      { value: "KG", label: "kg" },
+      { value: "PIECE", label: "piece" },
+    ],
+  },
+];
+
+export default async function PriceListPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string; dir?: string; q?: string; unit?: string }>;
+}) {
   await requirePermission("PRICE_LIST", "READ");
   const user = await getCurrentUser();
   const [canCreate, canUpdate, canDelete] = user
@@ -29,10 +57,20 @@ export default async function PriceListPage() {
       ])
     : [false, false, false];
 
+  const sp = await searchParams;
+  const sort = parseSort(sp, SORTABLE, { key: "name", dir: "asc" });
+  const unitFilter = sp.unit === "KG" || sp.unit === "PIECE" ? sp.unit : undefined;
+  const nameFilter = sp.q?.trim() || undefined;
+  const isFiltered = unitFilter !== undefined || nameFilter !== undefined;
+
   const products = await prisma.product.findMany({
-    where: { active: true },
+    where: {
+      active: true,
+      ...(unitFilter ? { unit: unitFilter } : {}),
+      ...(nameFilter ? { name: { contains: nameFilter, mode: "insensitive" as const } } : {}),
+    },
     include: { prices: true, _count: { select: { saleLines: true } } },
-    orderBy: { name: "asc" },
+    orderBy: { [sort.key]: sort.dir },
   });
 
   const rows: ProductRow[] = products.map((p) => {
@@ -52,9 +90,15 @@ export default async function PriceListPage() {
     {
       key: "name",
       header: "Product",
+      sortKey: "name",
       render: (r) => (canUpdate ? <ProductNameCell productId={r.id} name={r.name} /> : r.name),
     },
-    { key: "unit", header: "Unit", render: (r) => (r.unit === "KG" ? "kg" : "piece") },
+    {
+      key: "unit",
+      header: "Unit",
+      sortKey: "unit",
+      render: (r) => (r.unit === "KG" ? "kg" : "piece"),
+    },
     {
       key: "wholesale",
       header: "Wholesale / B2B (MWK)",
@@ -113,7 +157,19 @@ export default async function PriceListPage() {
         )}
       </div>
 
-      {rows.length === 0 ? (
+      <TableFilters
+        action="/price-list"
+        fields={FILTERS}
+        values={{ q: sp.q, unit: sp.unit }}
+        hidden={{ sort: sp.sort, dir: sp.dir }}
+      />
+
+      {/*
+       * The "add the first product" empty state is only right when the table
+       * is genuinely empty. Under a filter that matches nothing, the table
+       * renders its own "no matches" message instead.
+       */}
+      {rows.length === 0 && !isFiltered ? (
         <EmptyState
           message="No products yet."
           actionHref={canCreate ? "/price-list/new" : undefined}
@@ -124,8 +180,11 @@ export default async function PriceListPage() {
           columns={columns}
           rows={rows}
           getRowKey={(r) => r.id}
-          emptyMessage="No products yet."
+          emptyMessage="No products match these filters."
           caption="Products with their wholesale and retail prices"
+          sort={sort}
+          basePath="/price-list"
+          params={{ q: sp.q, unit: sp.unit }}
         />
       )}
     </div>
