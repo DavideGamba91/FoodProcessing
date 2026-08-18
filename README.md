@@ -157,6 +157,19 @@ The 120 KB number was a design reference set before the framework versions were 
 
 `/sales/new` is still the heaviest route, exactly as anticipated — trimming its props payload (the products/customers/stock snapshot) is the lever if this ever needs to shrink further, not code-splitting the form itself, since the form's own JS is a small fraction of the total.
 
+### Re-measured after the visual identity work (2026-08-18)
+
+Adding the Malawian flag palette, the Lucide icon set and the login SunMark did not move the figure:
+
+| Route | First-load JS (gzip) | Script files | Note |
+|---|---|---|---|
+| `/forbidden` | 169.5 KB | 8 | Static page, zero client components — the framework floor |
+| `/login` | 170.3 KB | 9 | Unchanged from the ~170 KB measured before this work |
+
+The gap between those two rows is the point: **0.8 KB** separates a page with no application code at all from the login page carrying the inline SunMark SVG. The framework runtime remains ~99.5% of the payload.
+
+Lucide's own contribution was checked separately by scanning the built chunks: the four chunks containing any icon code total 13.8 KB gzip *including the application code sharing those chunks*, against a ~1.4 MB full icon set. Tree-shaking is working, which is what `tests/icons.test.ts` exists to keep true — it fails the build if any file imports `lucide-react` outside `src/components/ui/icons.ts`.
+
 ## Project layout
 
 ```
