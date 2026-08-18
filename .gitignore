@@ -40,3 +40,7 @@ yarn-error.log*
 # windows / onedrive
 Thumbs.db
 ~$*
+
+# claude code - local/machine-specific, not for sharing
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
