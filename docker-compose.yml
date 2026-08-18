@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: foodprocessing-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: foodprocessing
+      POSTGRES_PASSWORD: foodprocessing
+      POSTGRES_DB: foodprocessing
+    ports:
+      # If 5432 is already in use locally, change to "5433:5432"
+      # and update DATABASE_URL in .env to match.
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodprocessing"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

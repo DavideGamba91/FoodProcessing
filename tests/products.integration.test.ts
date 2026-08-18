@@ -1,0 +1,169 @@
+/** Integration tests against the real database, mirroring tests/expenses.integration.test.ts. */
+import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import { prisma } from "@/lib/db";
+import { updateProductName, deleteProduct } from "@/server/products";
+import { createSale } from "@/server/sales";
+import type { CurrentUser } from "@/lib/auth/guard";
+
+let testUser: CurrentUser;
+const createdProductIds: string[] = [];
+const createdCustomerIds: string[] = [];
+const createdSaleIds: string[] = [];
+
+beforeAll(async () => {
+  const user = await prisma.user.upsert({
+    where: { username: "test-products-integration" },
+    update: {},
+    create: { username: "test-products-integration", passwordHash: "unused", role: "ADMINISTRATOR" },
+  });
+  testUser = { id: user.id, username: user.username, role: user.role };
+});
+
+afterEach(async () => {
+  await prisma.saleLine.deleteMany({ where: { productId: { in: createdProductIds } } });
+  await prisma.stockMovement.deleteMany({ where: { saleId: { in: createdSaleIds } } });
+  await prisma.sale.deleteMany({ where: { id: { in: createdSaleIds } } });
+  await prisma.customer.deleteMany({ where: { id: { in: createdCustomerIds } } });
+  await prisma.stockMovement.deleteMany({ where: { productId: { in: createdProductIds } } });
+  await prisma.stock.deleteMany({ where: { productId: { in: createdProductIds } } });
+  await prisma.listPrice.deleteMany({ where: { productId: { in: createdProductIds } } });
+  await prisma.product.deleteMany({ where: { id: { in: createdProductIds } } });
+  await prisma.auditEntry.deleteMany({ where: { userId: testUser.id } });
+  createdProductIds.length = 0;
+  createdCustomerIds.length = 0;
+  createdSaleIds.length = 0;
+});
+
+afterAll(async () => {
+  await prisma.user.delete({ where: { id: testUser.id } });
+  await prisma.$disconnect();
+});
+
+describe("updateProductName — requested extension", () => {
+  it("renames a product", async () => {
+    const product = await prisma.product.create({ data: { name: `Old Name ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductName(testUser, product.id, `New Name ${Date.now()}`);
+    expect(result.status).toBe("ok");
+
+    const reloaded = await prisma.product.findUnique({ where: { id: product.id } });
+    expect(reloaded!.name).not.toBe(product.name);
+  });
+
+  it("rejects an empty name", async () => {
+    const product = await prisma.product.create({ data: { name: `Product ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductName(testUser, product.id, "   ");
+    expect(result.status).toBe("error");
+  });
+
+  it("rejects a name that collides with another product", async () => {
+    const other = await prisma.product.create({ data: { name: `Taken Name ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(other.id);
+    const product = await prisma.product.create({ data: { name: `Product B ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductName(testUser, product.id, other.name);
+    expect(result.status).toBe("error");
+
+    const reloaded = await prisma.product.findUnique({ where: { id: product.id } });
+    expect(reloaded!.name).not.toBe(other.name);
+  });
+
+  it("is a no-op success when the name is unchanged", async () => {
+    const product = await prisma.product.create({ data: { name: `Unchanged ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductName(testUser, product.id, product.name);
+    expect(result.status).toBe("ok");
+  });
+
+  it("writes exactly one audit entry per rename", async () => {
+    const product = await prisma.product.create({ data: { name: `Audit Product ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+    await updateProductName(testUser, product.id, `Renamed ${Date.now()}`);
+    const after = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+
+    expect(after - before).toBe(1);
+  });
+});
+
+describe("deleteProduct — requested extension (only if never sold)", () => {
+  it("deletes a product with no sales, along with its price/stock rows", async () => {
+    const product = await prisma.product.create({ data: { name: `Deletable ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+    await prisma.stock.create({ data: { productId: product.id, unit: "KG", currentQuantity: "10.000" } });
+    await prisma.listPrice.create({
+      data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "100.00", updatedById: testUser.id },
+    });
+    await prisma.stockMovement.create({
+      data: { productId: product.id, type: "PRODUCTION_LOAD", quantity: "10.000", userId: testUser.id },
+    });
+
+    const result = await deleteProduct(testUser, product.id);
+    expect(result.status).toBe("ok");
+
+    expect(await prisma.product.findUnique({ where: { id: product.id } })).toBeNull();
+    expect(await prisma.stock.findUnique({ where: { productId: product.id } })).toBeNull();
+    expect(await prisma.listPrice.findMany({ where: { productId: product.id } })).toHaveLength(0);
+    expect(await prisma.stockMovement.findMany({ where: { productId: product.id } })).toHaveLength(0);
+  });
+
+  it("blocks deletion of a product with any sales history", async () => {
+    const product = await prisma.product.create({ data: { name: `Sold Product ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+    await prisma.stock.create({ data: { productId: product.id, unit: "KG", currentQuantity: "10.000" } });
+    await prisma.listPrice.create({
+      data: { productId: product.id, customerType: "RETAIL_B2C", price: "100.00", updatedById: testUser.id },
+    });
+
+    const customer = await prisma.customer.create({
+      data: {
+        name: `Test Customer ${Date.now()}`,
+        address: "1 Test St",
+        contactName: "Test",
+        contactEmail: "test@example.com",
+        contactPhone: "123",
+      },
+    });
+    createdCustomerIds.push(customer.id);
+
+    const saleResult = await createSale(testUser, {
+      customerType: "RETAIL_B2C",
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(saleResult.status).toBe("ok");
+    if (saleResult.status === "ok") createdSaleIds.push(saleResult.saleId);
+
+    const result = await deleteProduct(testUser, product.id);
+    expect(result.status).toBe("error");
+
+    // The product must still exist — the blocked delete did nothing.
+    expect(await prisma.product.findUnique({ where: { id: product.id } })).not.toBeNull();
+  });
+
+  it("reports an error for a nonexistent product", async () => {
+    const result = await deleteProduct(testUser, "nonexistent-id");
+    expect(result.status).toBe("error");
+  });
+
+  it("writes exactly one audit entry per deletion", async () => {
+    const product = await prisma.product.create({ data: { name: `Audit Delete ${Date.now()}`, unit: "PIECE" } });
+    createdProductIds.push(product.id);
+
+    const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+    await deleteProduct(testUser, product.id);
+    const after = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+
+    expect(after - before).toBe(1);
+    // Prevent afterEach from trying to delete an already-gone product.
+    createdProductIds.splice(createdProductIds.indexOf(product.id), 1);
+  });
+});

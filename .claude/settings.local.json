@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(docker --version)",
+      "Bash(docker compose *)",
+      "PowerShell($d = Get-Command docker -ErrorAction SilentlyContinue; if \\($d\\) { \"docker on PATH: $\\($d.Source\\)\" } else { \"docker NOT on PowerShell PATH\" }; $paths = @\\(\"C:\\\\Program Files\\\\Docker\\\\Docker\\\\resources\\\\bin\\\\docker.exe\",\"C:\\\\Program Files\\\\Docker\\\\Docker\\\\Docker Desktop.exe\",\"$env:LOCALAPPDATA\\\\Docker\"\\); foreach \\($p in $paths\\) { if \\(Test-Path $p\\) { \"EXISTS: $p\" } else { \"missing: $p\" } })",
+      "Read(//c/Users/gambadv/OneDrive - Gewiss S.p.A/Desktop/**)",
+      "Bash(npx --yes create-next-app@latest FoodProcessing-app --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --no-turbopack --skip-install)",
+      "Bash(npx --yes create-next-app@latest foodprocessing-scaffold --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --use-npm --no-turbopack --skip-install)",
+      "Bash(node -e ' *)",
+      "Bash(npm install *)",
+      "Bash(npx prisma *)",
+      "Bash(npm audit *)",
+      "Bash(npm ls *)",
+      "Bash(npm run *)",
+      "Bash(echo \"=== TYPECHECK EXIT: $? ===\")",
+      "Bash(npm test *)",
+      "Bash(timeout 60 npx tsx prisma/seed.ts)"
+    ]
+  }
+}

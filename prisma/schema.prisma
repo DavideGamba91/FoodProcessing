@@ -1,0 +1,359 @@
+// FoodProcessing — data model
+//
+// Implements SDD section 1 ("Modelli dati"). Model and field names are English
+// because the UI is EN-US; each model notes the Italian entity it maps to.
+//
+// Money: Decimal(14,2) — MWK with exactly 2 decimals at rest (NFR formato dati).
+// Quantity: Decimal(12,3) — a single column serves both units of measure.
+//   IMPORTANT: the RF-08 rule (integer for PIECE, up to 3 decimals for KG) is NOT
+//   expressible as a column type when one column serves both units. It is enforced
+//   in the domain layer (lib/validation/quantity.ts) against the product's
+//   unitOfMeasure, and covered by tests. Do not assume the database guards it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+/// SDD: ruolo — CEO, Amministratore, Responsabile finanziario,
+/// Responsabile produzione, Supervisor Italia (RF-23)
+enum Role {
+  CEO
+  ADMINISTRATOR
+  FINANCIAL_MANAGER
+  PRODUCTION_MANAGER
+  ITALY_SUPERVISOR
+}
+
+/// SDD: unita_misura — kg, pezzo (RF-08, RF-18)
+enum UnitOfMeasure {
+  KG
+  PIECE
+}
+
+/// SDD: tipologia_cliente — Wholesale/B2B, Retail/B2C (RF-02, RF-09)
+enum CustomerType {
+  WHOLESALE_B2B
+  RETAIL_B2C
+}
+
+/// SDD: sconto_*_tipo — Percentuale, Importo fisso (RF-05, RF-06)
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+/// SDD: tipo movimento — Carico da produzione, Scarico da vendita (RF-16, RF-17),
+/// plus two application extensions: SALE_EDIT_RESTORE (reversing a sale line's
+/// old quantity back to stock when a sale is edited, before re-applying the
+/// new quantity) and MANUAL_ADJUSTMENT (an authorized role directly correcting
+/// the current quantity, e.g. after a physical stock count).
+enum MovementType {
+  PRODUCTION_LOAD
+  SALE_UNLOAD
+  SALE_EDIT_RESTORE
+  MANUAL_ADJUSTMENT
+}
+
+/// SDD: tipo spesa — Spesa generale, Stipendio (RF-19)
+enum ExpenseType {
+  GENERAL
+  SALARY
+}
+
+/// SDD: tipo_azione (RF-24), plus application extensions: EXPENSE_DELETE
+/// (Admin/Financial Manager deleting an expense), PERMISSION_MANAGEMENT
+/// (Admin editing the CRUD permission matrix), CUSTOMER_DELETE, SALE_EDIT,
+/// SALE_DELETE, and STOCK_ADJUSTMENT (a manual quantity correction).
+enum AuditAction {
+  PRICE_CREATE_UPDATE
+  SALE_REGISTER
+  STOCK_LOAD
+  EXPENSE_REGISTER
+  EXPENSE_DELETE
+  USER_MANAGEMENT
+  PERMISSION_MANAGEMENT
+  CUSTOMER_DELETE
+  SALE_EDIT
+  SALE_DELETE
+  STOCK_ADJUSTMENT
+}
+
+/// Application section a permission grant applies to. Matches the
+/// Resource union in src/lib/auth/permissions.ts one-for-one — this enum
+/// and that type must be kept in sync by hand, since Prisma enums can't be
+/// derived from a TS union.
+enum PermissionSection {
+  PRICE_LIST
+  SALES_STOCK
+  EXPENSES
+  EXPENSE_CATEGORIES
+  STATISTICS
+  AUDIT_LOG
+  USERS
+}
+
+// ---------------------------------------------------------------------------
+// Users and access (RF-22, RF-23)
+// ---------------------------------------------------------------------------
+
+/// SDD: Utente
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  /// Never returned by any API. bcrypt hash, never plaintext.
+  passwordHash String
+  role         Role
+  /// SDD: disattivazione logica anziche' cancellazione fisica.
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  listPrices     ListPrice[]
+  sales          Sale[]
+  stockMovements StockMovement[]
+  expenses       Expense[]
+  auditEntries   AuditEntry[]
+
+  @@index([username])
+}
+
+/// Runtime-editable CRUD permission grant for one (role, section) pair.
+/// Replaces what used to be a hardcoded TS table (src/lib/auth/permissions.ts)
+/// so the Administrator can change access without a code deploy. Seeded once
+/// from the original hardcoded matrix (prisma/seed.ts) and from then on is
+/// the single source of truth — the TS module only holds section metadata
+/// (labels, nav entries) and the can()/canRole() lookup helpers, not the
+/// grants themselves.
+///
+/// The four flags are independent booleans, not a ranked level: granting
+/// canDelete without canRead is possible (unusual, not blocked), because a
+/// real CRUD permissions screen is expected to allow that combination even
+/// if the current UI never produces it.
+model RolePermission {
+  id        String            @id @default(cuid())
+  role      Role
+  section   PermissionSection
+  canCreate Boolean           @default(false)
+  canRead   Boolean           @default(false)
+  canUpdate Boolean           @default(false)
+  canDelete Boolean           @default(false)
+  updatedAt DateTime          @updatedAt
+
+  @@unique([role, section])
+}
+
+// ---------------------------------------------------------------------------
+// Price list (RF-01, RF-02, RF-03)
+// ---------------------------------------------------------------------------
+
+/// SDD: Prodotto (a listino)
+model Product {
+  id     String        @id @default(cuid())
+  name   String        @unique
+  /// Fixed at creation; drives quantity validation everywhere (RF-08, RF-18).
+  unit   UnitOfMeasure
+  active Boolean       @default(true)
+
+  prices    ListPrice[]
+  saleLines SaleLine[]
+  stock     Stock?
+  movements StockMovement[]
+}
+
+/// SDD: Prezzo di Listino — one row per (product, customer type) pair (RF-02)
+model ListPrice {
+  id           String       @id @default(cuid())
+  productId    String
+  customerType CustomerType
+  /// MWK, 2 decimals, must be > 0 (RF-01).
+  price        Decimal      @db.Decimal(14, 2)
+  updatedAt    DateTime     @updatedAt
+  /// Only CEO or Administrator may write (RF-01).
+  updatedById  String
+
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  updatedBy User    @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@unique([productId, customerType])
+}
+
+// ---------------------------------------------------------------------------
+// Customers (RF-13, RF-14)
+// ---------------------------------------------------------------------------
+
+/// SDD: Cliente B2B. Retail/B2C sales create no customer record (RF-14).
+model Customer {
+  id               String @id @default(cuid())
+  name             String
+  address          String
+  contactName      String
+  /// Standard email format validation applied in the domain layer (RF-13).
+  contactEmail     String
+  contactPhone     String
+
+  sales Sale[]
+
+  @@index([name])
+}
+
+// ---------------------------------------------------------------------------
+// Sales (RF-04 - RF-12)
+// ---------------------------------------------------------------------------
+
+/// SDD: Vendita. Max 50 lines per sale, enforced in the domain layer (RF-04).
+model Sale {
+  id           String       @id @default(cuid())
+  /// Null when customerType = RETAIL_B2C (RF-09, RF-14).
+  customerId   String?
+  customerType CustomerType
+  /// Date only. Always constructed at UTC midnight so a sale entered in Malawi
+  /// (UTC+2) shortly after midnight does not display as the previous day.
+  saleDate     DateTime     @db.Date
+  /// Applied to the sum of already-discounted lines (RF-06).
+  totalDiscountType  DiscountType @default(PERCENTAGE)
+  totalDiscountValue Decimal      @default(0) @db.Decimal(14, 2)
+  /// Computed server-side; never trusted from the client (RF-07).
+  netTotal     Decimal      @db.Decimal(14, 2)
+  userId       String
+  createdAt    DateTime     @default(now())
+
+  customer  Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  user      User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  lines     SaleLine[]
+  movements StockMovement[]
+
+  @@index([saleDate])
+  @@index([customerId])
+}
+
+/// SDD: Riga di Vendita
+model SaleLine {
+  id        String  @id @default(cuid())
+  saleId    String
+  productId String
+  /// Precision depends on the product's unit — see the header note on RF-08.
+  quantity  Decimal @db.Decimal(12, 3)
+  /// Copied from ListPrice at confirmation and never updated afterwards.
+  /// This is the price history required by RF-03.
+  unitPriceApplied Decimal @db.Decimal(14, 2)
+  lineDiscountType  DiscountType @default(PERCENTAGE)
+  lineDiscountValue Decimal      @default(0) @db.Decimal(14, 2)
+  /// Line total after the line discount, before the total discount (RF-05).
+  lineTotal Decimal @db.Decimal(14, 2)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+// ---------------------------------------------------------------------------
+// Stock (RF-15 - RF-18)
+// ---------------------------------------------------------------------------
+
+/// SDD: Giacenza di Magazzino — exactly one row per product, current value only.
+/// No stock history is exposed (RF-15).
+model Stock {
+  productId       String        @id
+  currentQuantity Decimal       @default(0) @db.Decimal(12, 3)
+  /// Must always match the product's unit (RF-18).
+  unit            UnitOfMeasure
+  updatedAt       DateTime      @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+/// SDD: Movimento di Magazzino — internal technical register supporting
+/// RF-16/RF-17. This is NOT the "storico giacenze" excluded by RF-15 and must
+/// not be surfaced as a stock history screen.
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  type      MovementType
+  /// Always positive for PRODUCTION_LOAD, SALE_UNLOAD and SALE_EDIT_RESTORE
+  /// — direction is given by `type` for those. MANUAL_ADJUSTMENT and the
+  /// stock-side effect of SALE_EDIT (see the note on that action in
+  /// server/sales.ts) are the one exception: `quantity` there is the signed
+  /// delta applied to Stock.currentQuantity (positive = increase, negative
+  /// = decrease), because an adjustment or an edited sale line can move
+  /// stock in either direction and a single MovementType can't encode which
+  /// way a *correction* went the way SALE_UNLOAD/PRODUCTION_LOAD can.
+  quantity  Decimal      @db.Decimal(12, 3)
+  /// Set only for SALE_UNLOAD movements.
+  saleId    String?
+  date      DateTime     @default(now())
+  userId    String
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  sale    Sale?   @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([productId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Expenses (RF-19, RF-20)
+// ---------------------------------------------------------------------------
+
+/// SDD: Categoria di Spesa. Only the Administrator may add or deactivate.
+model ExpenseCategory {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  active Boolean @default(true)
+
+  expenses Expense[]
+}
+
+/// SDD: Spesa
+model Expense {
+  id          String      @id @default(cuid())
+  type        ExpenseType
+  /// Required when type = GENERAL (RF-19).
+  description String?
+  /// Required when type = SALARY (RF-19).
+  employeeName String?
+  /// Required when type = SALARY. Stored as "yyyy-mm" (monthly cadence).
+  periodRef   String?
+  /// MWK, 2 decimals, must be > 0.
+  amount      Decimal     @db.Decimal(14, 2)
+  date        DateTime    @db.Date
+  categoryId  String
+  userId      String
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([date])
+  @@index([categoryId])
+}
+
+// ---------------------------------------------------------------------------
+// Audit log (RF-24)
+// ---------------------------------------------------------------------------
+
+/// SDD: Voce di Log Azioni. Deliberately stores no previous/new values.
+/// Entries older than 90 days are deleted automatically — see lib/audit.ts,
+/// which purges on every write and before every read.
+model AuditEntry {
+  id        String      @id @default(cuid())
+  userId    String
+  action    AuditAction
+  /// Free text reference, e.g. "Sale #123".
+  entityRef String
+  timestamp DateTime    @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  /// The retention sweep scans this column on every audit write.
+  @@index([timestamp])
+  @@index([userId])
+}

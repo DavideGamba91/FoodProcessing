@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+/*
+ * Tailwind v4 is CSS-first: there is no tailwind.config.ts. Design tokens live
+ * in the @theme block below.
+ *
+ * The palette is deliberately small. This is an internal tool on a constrained
+ * connection, so the CSS budget matters more than visual range.
+ */
+
+@theme {
+  --color-background: #ffffff;
+  --color-foreground: #171717;
+
+  --color-surface: #f8fafc;
+  --color-border-subtle: #e2e8f0;
+  --color-muted: #64748b;
+
+  --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+
+  /* Blocking messages (SDD: "messaggistica di blocco") and stock warnings. */
+  --color-danger: #b91c1c;
+  --color-danger-surface: #fef2f2;
+  --color-danger-border: #fecaca;
+
+  --color-warn: #b45309;
+  --color-warn-surface: #fffbeb;
+  --color-warn-border: #fde68a;
+
+  --color-success: #15803d;
+  --color-success-surface: #f0fdf4;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+/*
+ * Money and quantity columns must use tabular figures, otherwise right-aligned
+ * MWK amounts visibly jitter between rows as digit widths change.
+ */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
