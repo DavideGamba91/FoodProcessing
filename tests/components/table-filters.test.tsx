@@ -77,4 +77,45 @@ describe("TableFilters", () => {
     expect(screen.getByRole("option", { name: "kg" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "piece" })).toBeInTheDocument();
   });
+
+  /**
+   * Alignment regression guard. Sales and Expenses mix date fields with
+   * selects; a date field rendering an extra trailing hint, or a control of a
+   * different height, knocks the whole row off its baseline.
+   */
+  it("gives every control the same height so the row shares one baseline", () => {
+    const { container } = render(
+      <TableFilters action="/sales" fields={FIELDS} values={{}} />,
+    );
+    const controls = [
+      ...container.querySelectorAll("input:not([type=hidden]), select, button"),
+    ];
+    expect(controls.length).toBeGreaterThan(3);
+    for (const control of controls) {
+      expect(control.className).toContain("h-9");
+    }
+  });
+
+  it("wraps every field in an identically shaped stack", () => {
+    const { container } = render(<TableFilters action="/sales" fields={FIELDS} values={{}} />);
+    // One wrapper per field, each a label + control column — no field carries
+    // an extra descendant that would make it taller than its neighbours.
+    const wrappers = [...container.querySelectorAll("form > div.flex.flex-col")];
+    expect(wrappers).toHaveLength(FIELDS.length);
+    for (const wrapper of wrappers) {
+      expect(wrapper.querySelectorAll("label")).toHaveLength(1);
+      expect(wrapper.children).toHaveLength(2);
+    }
+  });
+
+  it("states the date format once for the row, not under each date field", () => {
+    render(<TableFilters action="/sales" fields={FIELDS} values={{}} />);
+    expect(screen.getAllByText(/dd\/mm\/yyyy/)).toHaveLength(1);
+  });
+
+  it("omits the date hint entirely when no field is a date", () => {
+    const noDates: FilterField[] = [{ kind: "text", name: "q", label: "Product" }];
+    render(<TableFilters action="/price-list" fields={noDates} values={{}} />);
+    expect(screen.queryByText(/dd\/mm\/yyyy/)).toBeNull();
+  });
 });
