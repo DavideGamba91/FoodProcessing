@@ -17,8 +17,9 @@ const STATUS = ["--color-danger", "--color-warn", "--color-success", "--color-ac
 
 function valueOf(token: string): string {
   const match = css.match(new RegExp(`${token}\\s*:\\s*([^;]+);`));
-  if (!match) throw new Error(`token ${token} not defined in globals.css`);
-  return match[1].trim().toLowerCase();
+  const value = match?.[1];
+  if (value === undefined) throw new Error(`token ${token} not defined in globals.css`);
+  return value.trim().toLowerCase();
 }
 
 describe("brand palette", () => {
