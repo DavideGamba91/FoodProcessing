@@ -31,6 +31,33 @@
   --color-success: #15803d;
   --color-success-surface: #f0fdf4;
 
+  /*
+   * Malawian flag — identity only, never status.
+   *
+   * The status ramp above (danger/warn/success/accent) is the only place
+   * colour carries meaning. Keeping brand and status disjoint matters here
+   * because this app blocks operations constantly by design (RF-11 stock,
+   * RF-12 missing fields, RF-18 unit mismatch), and red/green is also the
+   * most common colour-vision axis.
+   *
+   * Enforced by tests/palette.test.ts.
+   *
+   * Contrast against white text (measured, WCAG 2.x relative luminance):
+   *   brand-black #0f0f0f  19.17:1  passes AA for body text
+   *   brand-red   #ce1126   5.63:1  passes AA for body text
+   *   brand-green #2f8f31   4.12:1  passes AA for large text (>=18.66px bold
+   *                                 or >=24px) and UI boundaries; falls just
+   *                                 short of the 4.5:1 body-text threshold,
+   *                                 so it is a background for nav-scale text
+   *                                 only, never for small copy.
+   * brand-green is darkened from the flag's #339e35 (3.45:1) for headroom.
+   */
+  --color-brand-black: #0f0f0f;
+  --color-brand-red: #ce1126;
+  --color-brand-green: #2f8f31;
+  --color-brand-sun-from: #e8462f;
+  --color-brand-sun-to: #f5a623;
+
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, sans-serif;
