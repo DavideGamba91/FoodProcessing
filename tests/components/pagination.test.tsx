@@ -31,4 +31,24 @@ describe("Pagination", () => {
     render(<Pagination page={2} pageCount={5} baseHref="/expenses" />);
     expect(screen.getByText("Page 2 of 5")).toBeInTheDocument();
   });
+
+  it("carries sort and filter params into the page links", () => {
+    render(
+      <Pagination
+        page={2}
+        pageCount={3}
+        baseHref="/sales"
+        params={{ sort: "date", dir: "desc", q: "" }}
+      />,
+    );
+    // The empty q is dropped; page 1 stays the bare canonical URL.
+    expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
+      "href",
+      "/sales?sort=date&dir=desc&page=3",
+    );
+    expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/sales?sort=date&dir=desc",
+    );
+  });
 });
