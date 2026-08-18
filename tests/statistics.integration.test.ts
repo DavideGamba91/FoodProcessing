@@ -17,7 +17,12 @@
  */
 import { describe, it, expect } from "vitest";
 import { prisma } from "@/lib/db";
-import { getStatsSummary } from "@/server/statistics";
+import {
+  getStatsSummary,
+  getSalesByCustomer,
+  getSalesByProduct,
+  getExpensesByCategory,
+} from "@/server/statistics";
 
 describe("getStatsSummary — RF-21", () => {
   it("computes margin as exactly totalSales minus totalCosts", async () => {
@@ -170,5 +175,247 @@ describe("getStatsSummary — period filter", () => {
     const withNoPeriod = await getStatsSummary();
     const withUndefinedFields = await getStatsSummary({ from: undefined, to: undefined });
     expect(withUndefinedFields).toEqual(withNoPeriod);
+  });
+});
+
+describe("getStatsSummary — customer category filter", () => {
+  // A second far-future year, distinct from the period-filter suite's 2099,
+  // so an exact filtered total can be asserted even though sibling suites
+  // write to the same tables concurrently.
+  const YEAR = 2098;
+
+  it("scopes totalSalesMinor to the given customerType but leaves totalCostsMinor unfiltered", async () => {
+    const user = await prisma.user.create({
+      data: { username: `test-stats-category-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    const category = await prisma.expenseCategory.create({ data: { name: `Stats Category Test ${Date.now()}` } });
+    const customer = await prisma.customer.create({
+      data: {
+        name: `Stats Category Customer ${Date.now()}`,
+        address: "1 Test Street",
+        contactName: "Test Contact",
+        contactEmail: "test@example.com",
+        contactPhone: "123456",
+      },
+    });
+
+    const wholesaleSale = await prisma.sale.create({
+      data: {
+        customerType: "WHOLESALE_B2B",
+        customerId: customer.id,
+        saleDate: new Date(Date.UTC(YEAR, 0, 1)),
+        netTotal: "6000.00",
+        userId: user.id,
+      },
+    });
+    const retailSale = await prisma.sale.create({
+      data: { customerType: "RETAIL_B2C", saleDate: new Date(Date.UTC(YEAR, 0, 1)), netTotal: "4000.00", userId: user.id },
+    });
+    const expense = await prisma.expense.create({
+      data: {
+        type: "GENERAL",
+        description: "unfiltered by category",
+        amount: "1000.00",
+        date: new Date(Date.UTC(YEAR, 0, 1)),
+        categoryId: category.id,
+        userId: user.id,
+      },
+    });
+
+    const period = { from: new Date(Date.UTC(YEAR, 0, 1)), to: new Date(Date.UTC(YEAR, 0, 1)) };
+    const wholesaleOnly = await getStatsSummary({ ...period, customerType: "WHOLESALE_B2B" });
+    const retailOnly = await getStatsSummary({ ...period, customerType: "RETAIL_B2C" });
+    const unfiltered = await getStatsSummary(period);
+
+    expect(wholesaleOnly.totalSalesMinor).toBe(600000);
+    expect(retailOnly.totalSalesMinor).toBe(400000);
+    expect(unfiltered.totalSalesMinor).toBe(1000000);
+    // Costs are identical across all three: category never touches expenses.
+    expect(wholesaleOnly.totalCostsMinor).toBe(100000);
+    expect(retailOnly.totalCostsMinor).toBe(100000);
+    expect(unfiltered.totalCostsMinor).toBe(100000);
+
+    await prisma.saleLine.deleteMany({ where: { saleId: { in: [wholesaleSale.id, retailSale.id] } } });
+    await prisma.sale.deleteMany({ where: { id: { in: [wholesaleSale.id, retailSale.id] } } });
+    await prisma.expense.delete({ where: { id: expense.id } });
+    await prisma.expenseCategory.delete({ where: { id: category.id } });
+    await prisma.customer.delete({ where: { id: customer.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+});
+
+describe("getSalesByCustomer", () => {
+  const YEAR = 2097;
+
+  it("groups by customer, collapses every Retail/B2C sale into one row, and sorts by total descending", async () => {
+    const user = await prisma.user.create({
+      data: { username: `test-stats-byc-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    const bigCustomer = await prisma.customer.create({
+      data: {
+        name: `Big Customer ${Date.now()}`,
+        address: "1 Test Street",
+        contactName: "Test Contact",
+        contactEmail: "big@example.com",
+        contactPhone: "123456",
+      },
+    });
+    const smallCustomer = await prisma.customer.create({
+      data: {
+        name: `Small Customer ${Date.now()}`,
+        address: "2 Test Street",
+        contactName: "Test Contact",
+        contactEmail: "small@example.com",
+        contactPhone: "654321",
+      },
+    });
+
+    const sales = await Promise.all([
+      prisma.sale.create({
+        data: { customerType: "WHOLESALE_B2B", customerId: bigCustomer.id, saleDate: new Date(Date.UTC(YEAR, 0, 1)), netTotal: "9000.00", userId: user.id },
+      }),
+      prisma.sale.create({
+        data: { customerType: "WHOLESALE_B2B", customerId: smallCustomer.id, saleDate: new Date(Date.UTC(YEAR, 0, 2)), netTotal: "1000.00", userId: user.id },
+      }),
+      prisma.sale.create({
+        data: { customerType: "RETAIL_B2C", saleDate: new Date(Date.UTC(YEAR, 0, 3)), netTotal: "2000.00", userId: user.id },
+      }),
+      prisma.sale.create({
+        data: { customerType: "RETAIL_B2C", saleDate: new Date(Date.UTC(YEAR, 0, 4)), netTotal: "3000.00", userId: user.id },
+      }),
+    ]);
+
+    const rows = await getSalesByCustomer({
+      from: new Date(Date.UTC(YEAR, 0, 1)),
+      to: new Date(Date.UTC(YEAR, 0, 31)),
+    });
+
+    expect(rows).toEqual([
+      { customerId: bigCustomer.id, customerName: bigCustomer.name, totalSalesMinor: 900000 },
+      { customerId: null, customerName: "Retail / B2C", totalSalesMinor: 500000 },
+      { customerId: smallCustomer.id, customerName: smallCustomer.name, totalSalesMinor: 100000 },
+    ]);
+
+    await prisma.saleLine.deleteMany({ where: { saleId: { in: sales.map((s) => s.id) } } });
+    await prisma.sale.deleteMany({ where: { id: { in: sales.map((s) => s.id) } } });
+    await prisma.customer.deleteMany({ where: { id: { in: [bigCustomer.id, smallCustomer.id] } } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+
+  it("respects the customerType filter", async () => {
+    const user = await prisma.user.create({
+      data: { username: `test-stats-byc-type-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    const customer = await prisma.customer.create({
+      data: {
+        name: `Filter Customer ${Date.now()}`,
+        address: "1 Test Street",
+        contactName: "Test Contact",
+        contactEmail: "filter@example.com",
+        contactPhone: "123456",
+      },
+    });
+
+    const sales = await Promise.all([
+      prisma.sale.create({
+        data: { customerType: "WHOLESALE_B2B", customerId: customer.id, saleDate: new Date(Date.UTC(YEAR, 1, 1)), netTotal: "5000.00", userId: user.id },
+      }),
+      prisma.sale.create({
+        data: { customerType: "RETAIL_B2C", saleDate: new Date(Date.UTC(YEAR, 1, 1)), netTotal: "7000.00", userId: user.id },
+      }),
+    ]);
+
+    const rows = await getSalesByCustomer({
+      from: new Date(Date.UTC(YEAR, 1, 1)),
+      to: new Date(Date.UTC(YEAR, 1, 1)),
+      customerType: "WHOLESALE_B2B",
+    });
+
+    expect(rows).toEqual([{ customerId: customer.id, customerName: customer.name, totalSalesMinor: 500000 }]);
+
+    await prisma.saleLine.deleteMany({ where: { saleId: { in: sales.map((s) => s.id) } } });
+    await prisma.sale.deleteMany({ where: { id: { in: sales.map((s) => s.id) } } });
+    await prisma.customer.delete({ where: { id: customer.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+});
+
+describe("getSalesByProduct", () => {
+  const YEAR = 2096;
+
+  it("sums quantity per product in the product's own unit, sorted by quantity descending", async () => {
+    const user = await prisma.user.create({
+      data: { username: `test-stats-byp-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    const kgProduct = await prisma.product.create({ data: { name: `Stats Cheese ${Date.now()}`, unit: "KG" } });
+    const pieceProduct = await prisma.product.create({ data: { name: `Stats Eggs ${Date.now()}`, unit: "PIECE" } });
+
+    const sale = await prisma.sale.create({
+      data: { customerType: "RETAIL_B2C", saleDate: new Date(Date.UTC(YEAR, 0, 1)), netTotal: "100.00", userId: user.id },
+    });
+    const lines = await Promise.all([
+      prisma.saleLine.create({
+        data: { saleId: sale.id, productId: kgProduct.id, quantity: "12.500", unitPriceApplied: "10.00", lineTotal: "125.00" },
+      }),
+      prisma.saleLine.create({
+        data: { saleId: sale.id, productId: kgProduct.id, quantity: "7.500", unitPriceApplied: "10.00", lineTotal: "75.00" },
+      }),
+      prisma.saleLine.create({
+        data: { saleId: sale.id, productId: pieceProduct.id, quantity: "300", unitPriceApplied: "1.00", lineTotal: "300.00" },
+      }),
+    ]);
+
+    const rows = await getSalesByProduct({
+      from: new Date(Date.UTC(YEAR, 0, 1)),
+      to: new Date(Date.UTC(YEAR, 0, 1)),
+    });
+
+    expect(rows).toEqual([
+      { productId: pieceProduct.id, productName: pieceProduct.name, unit: "PIECE", totalQuantityMilliUnits: 300000 },
+      { productId: kgProduct.id, productName: kgProduct.name, unit: "KG", totalQuantityMilliUnits: 20000 },
+    ]);
+
+    await prisma.saleLine.deleteMany({ where: { id: { in: lines.map((l) => l.id) } } });
+    await prisma.sale.delete({ where: { id: sale.id } });
+    await prisma.product.deleteMany({ where: { id: { in: [kgProduct.id, pieceProduct.id] } } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+});
+
+describe("getExpensesByCategory", () => {
+  const YEAR = 2095;
+
+  it("sums amount per ExpenseCategory, sorted by total descending", async () => {
+    const user = await prisma.user.create({
+      data: { username: `test-stats-byexp-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    const bigCategory = await prisma.expenseCategory.create({ data: { name: `Big Category ${Date.now()}` } });
+    const smallCategory = await prisma.expenseCategory.create({ data: { name: `Small Category ${Date.now()}` } });
+
+    const expenses = await Promise.all([
+      prisma.expense.create({
+        data: { type: "GENERAL", description: "a", amount: "800.00", date: new Date(Date.UTC(YEAR, 0, 1)), categoryId: bigCategory.id, userId: user.id },
+      }),
+      prisma.expense.create({
+        data: { type: "GENERAL", description: "b", amount: "200.00", date: new Date(Date.UTC(YEAR, 0, 1)), categoryId: bigCategory.id, userId: user.id },
+      }),
+      prisma.expense.create({
+        data: { type: "GENERAL", description: "c", amount: "300.00", date: new Date(Date.UTC(YEAR, 0, 1)), categoryId: smallCategory.id, userId: user.id },
+      }),
+    ]);
+
+    const rows = await getExpensesByCategory({
+      from: new Date(Date.UTC(YEAR, 0, 1)),
+      to: new Date(Date.UTC(YEAR, 0, 1)),
+    });
+
+    expect(rows).toEqual([
+      { categoryId: bigCategory.id, categoryName: bigCategory.name, totalAmountMinor: 100000 },
+      { categoryId: smallCategory.id, categoryName: smallCategory.name, totalAmountMinor: 30000 },
+    ]);
+
+    await prisma.expense.deleteMany({ where: { id: { in: expenses.map((e) => e.id) } } });
+    await prisma.expenseCategory.deleteMany({ where: { id: { in: [bigCategory.id, smallCategory.id] } } });
+    await prisma.user.delete({ where: { id: user.id } });
   });
 });
