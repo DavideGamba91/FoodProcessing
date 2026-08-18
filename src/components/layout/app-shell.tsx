@@ -13,14 +13,20 @@ export function AppShell({
 }) {
   return (
     <div className="flex min-h-full flex-1">
-      <aside className="w-56 border-r border-border-subtle bg-surface">
-        <div className="border-b border-border-subtle p-4 text-sm font-semibold">
+      {/*
+       * Malawian flag chrome: black sidebar, red rule under the masthead.
+       * Brand colour is confined to this frame so it never competes with the
+       * status ramp (danger/warn/success) that carries meaning in the content
+       * area — see the palette note in globals.css.
+       */}
+      <aside className="w-56 bg-brand-black">
+        <div className="border-b border-white/15 p-4 text-sm font-semibold text-white">
           FoodProcessing
         </div>
         <SideNav role={role} />
       </aside>
       <div className="flex flex-1 flex-col">
-        <header className="flex items-center justify-end border-b border-border-subtle p-4">
+        <header className="flex items-center justify-end border-b-[3px] border-brand-red p-4">
           <UserMenu username={username} role={role} />
         </header>
         <main className="flex-1 p-6">{children}</main>
