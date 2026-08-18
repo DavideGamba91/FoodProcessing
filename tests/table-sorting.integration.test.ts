@@ -4,6 +4,13 @@
  * The component tests prove headers render links; only these prove Prisma
  * actually orders and filters correctly, which is the half that would ship
  * silently wrong.
+ *
+ * The expense rows are created once in beforeAll and removed once in
+ * afterAll, deliberately: getStatsSummary() sums the *entire* Expense table
+ * (RF-21 wants an all-time total) and Vitest runs files concurrently, so the
+ * fewer times these rows appear and vanish, the smaller the window in which
+ * the statistics suite can observe a moving total. See that file's header —
+ * the race is a known property of aggregating over shared tables.
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "@/lib/db";

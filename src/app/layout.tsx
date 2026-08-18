@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FoodProcessing",
+  title: "Balaka's Best - Food Processing",
   description: "Price list, sales, stock and cost management",
 };
 
