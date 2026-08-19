@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { parseMoneyInput } from "@/lib/format/money";
+import { validateNonNegativeQuantity } from "@/lib/validation/quantity";
 import type { CurrentUser } from "@/lib/auth/guard";
 
 /**
@@ -145,6 +146,86 @@ export async function deleteProduct(user: CurrentUser, productId: string): Promi
   });
 
   return { status: "ok" };
+}
+
+export type UpdateMinQuantityResult =
+  | { status: "ok"; minQuantityMilli: number | null }
+  | { status: "error"; message: string };
+
+/**
+ * Requested extension beyond the SDD: a wholesale/B2B minimum order
+ * quantity, set per product on the same ListPrice row as its wholesale
+ * price. An empty string clears the minimum (stored as null — "no minimum",
+ * not zero); any other value must be a valid non-negative quantity for the
+ * product's unit (RF-08's integer-for-PIECE / up-to-3-decimals-for-KG rule
+ * applies here too, since it is compared directly against a sale line's
+ * quantity). Retail has no minimum concept, so this always writes the
+ * WHOLESALE_B2B row.
+ *
+ * Requires a wholesale price to already be set: unlike updateProductPrice(),
+ * this never creates the ListPrice row itself — doing so would need a
+ * placeholder price value, and a fabricated price is a worse bug than
+ * asking the admin to set the real one first via the price cell next to it.
+ */
+export async function updateProductMinQuantity(
+  user: CurrentUser,
+  productId: string,
+  rawMinQuantity: string,
+): Promise<UpdateMinQuantityResult> {
+  const product = await prisma.product.findUnique({ where: { id: productId } });
+  if (!product || !product.active) {
+    return { status: "error", message: "Product not found" };
+  }
+
+  const existing = await prisma.listPrice.findUnique({
+    where: { productId_customerType: { productId, customerType: "WHOLESALE_B2B" } },
+  });
+
+  const trimmed = rawMinQuantity.trim();
+  if (trimmed === "") {
+    // Nothing to clear on a row that doesn't exist yet.
+    if (!existing) {
+      return { status: "ok", minQuantityMilli: null };
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.listPrice.update({
+        where: { id: existing.id },
+        data: { minQuantity: null, updatedById: user.id },
+      });
+      await writeAudit(tx, {
+        userId: user.id,
+        action: "PRICE_CREATE_UPDATE",
+        entityRef: `Product #${productId} (WHOLESALE_B2B minimum quantity cleared)`,
+      });
+    });
+    return { status: "ok", minQuantityMilli: null };
+  }
+
+  if (!existing) {
+    return { status: "error", message: "Set a wholesale price for this product before setting a minimum quantity" };
+  }
+
+  const result = validateNonNegativeQuantity(trimmed, product.unit);
+  if (!result.valid) {
+    return { status: "error", message: "Enter a valid minimum quantity for this product's unit" };
+  }
+
+  const minQuantityMilli = result.milliUnits!;
+  const minQuantityMajor = (minQuantityMilli / 1000).toFixed(3);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.listPrice.update({
+      where: { id: existing.id },
+      data: { minQuantity: minQuantityMajor, updatedById: user.id },
+    });
+    await writeAudit(tx, {
+      userId: user.id,
+      action: "PRICE_CREATE_UPDATE",
+      entityRef: `Product #${productId} (WHOLESALE_B2B minimum quantity)`,
+    });
+  });
+
+  return { status: "ok", minQuantityMilli };
 }
 
 export async function updateProductPrice(

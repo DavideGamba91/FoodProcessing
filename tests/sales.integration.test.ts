@@ -19,6 +19,7 @@ async function makeProduct(opts: {
   name: string;
   unit: "KG" | "PIECE";
   wholesalePrice?: string;
+  wholesaleMinQty?: string;
   retailPrice?: string;
   stock: string;
 }) {
@@ -31,6 +32,7 @@ async function makeProduct(opts: {
         productId: product.id,
         customerType: "WHOLESALE_B2B",
         price: opts.wholesalePrice,
+        minQuantity: opts.wholesaleMinQty ?? null,
         updatedById: testUser.id,
       },
     });
@@ -276,6 +278,123 @@ describe("createSale — RF-04/RF-09/RF-12 (validation, all errors at once)", ()
     expect(result.status).toBe("error");
     if (result.status === "error") {
       expect(result.fieldErrors["lines.0.productId"]).toBeDefined();
+    }
+  });
+});
+
+describe("createSale — requested extension: wholesale minimum order quantity", () => {
+  it("rejects a wholesale line below the product's minimum", async () => {
+    const product = await makeProduct({
+      name: "MOQ Cheese",
+      unit: "KG",
+      wholesalePrice: "1000.00",
+      wholesaleMinQty: "25.000",
+      stock: "100.000",
+    });
+    const customer = await makeCustomer();
+    const result = await createSale(testUser, {
+      customerType: "WHOLESALE_B2B",
+      customerId: customer.id,
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "5.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(result.status).toBe("error");
+    if (result.status === "error") {
+      expect(result.fieldErrors["lines.0.quantity"]).toBeDefined();
+    }
+  });
+
+  it("accepts a wholesale line at exactly the minimum", async () => {
+    const product = await makeProduct({
+      name: "MOQ Exact Cheese",
+      unit: "KG",
+      wholesalePrice: "1000.00",
+      wholesaleMinQty: "25.000",
+      stock: "100.000",
+    });
+    const customer = await makeCustomer();
+    const result = await createSale(testUser, {
+      customerType: "WHOLESALE_B2B",
+      customerId: customer.id,
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "25.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(result.status).toBe("ok");
+  });
+
+  it("does not enforce the minimum on a retail sale of the same product", async () => {
+    const product = await makeProduct({
+      name: "MOQ Retail Cheese",
+      unit: "KG",
+      wholesalePrice: "1000.00",
+      wholesaleMinQty: "25.000",
+      retailPrice: "1200.00",
+      stock: "100.000",
+    });
+    const result = await createSale(testUser, {
+      customerType: "RETAIL_B2C",
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(result.status).toBe("ok");
+  });
+
+  it("has no effect when the product has no minimum set", async () => {
+    const product = await makeProduct({
+      name: "No MOQ Cheese",
+      unit: "KG",
+      wholesalePrice: "1000.00",
+      stock: "100.000",
+    });
+    const customer = await makeCustomer();
+    const result = await createSale(testUser, {
+      customerType: "WHOLESALE_B2B",
+      customerId: customer.id,
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "0.100", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(result.status).toBe("ok");
+  });
+
+  it("re-enforces the minimum on updateSale, the same as create", async () => {
+    const product = await makeProduct({
+      name: "MOQ Edit Cheese",
+      unit: "KG",
+      wholesalePrice: "1000.00",
+      wholesaleMinQty: "25.000",
+      stock: "100.000",
+    });
+    const customer = await makeCustomer();
+    const created = await createSale(testUser, {
+      customerType: "WHOLESALE_B2B",
+      customerId: customer.id,
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "25.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(created.status).toBe("ok");
+    if (created.status !== "ok") return;
+
+    const result = await updateSale(testUser, created.saleId, {
+      customerType: "WHOLESALE_B2B",
+      customerId: customer.id,
+      saleDate: "2026-06-01",
+      lines: [{ productId: product.id, quantity: "5.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
+      totalDiscountType: "PERCENTAGE",
+      totalDiscountValue: "0",
+    });
+    expect(result.status).toBe("error");
+    if (result.status === "error") {
+      expect(result.fieldErrors["lines.0.quantity"]).toBeDefined();
     }
   });
 });

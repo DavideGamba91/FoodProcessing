@@ -26,9 +26,9 @@ export interface CurrentUser {
 
 /**
  * Resolves the current session, if any. Returns null for a missing token,
- * an invalid/expired signature, a user that no longer exists, or a user
- * whose account has since been deactivated — all of these mean "not
- * authenticated" from this point forward.
+ * an invalid/expired signature, a user that no longer exists, a user whose
+ * account has since been deactivated, or a user who has been soft-deleted —
+ * all of these mean "not authenticated" from this point forward.
  */
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const cookieStore = await cookies();
@@ -40,9 +40,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, username: true, role: true, active: true },
+    select: { id: true, username: true, role: true, active: true, deletedAt: true },
   });
-  if (!user || !user.active) return null;
+  if (!user || !user.active || user.deletedAt) return null;
 
   return { id: user.id, username: user.username, role: user.role };
 }

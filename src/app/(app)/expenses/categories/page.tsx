@@ -7,7 +7,10 @@ import { NewCategoryForm } from "./new-category-form";
 export default async function ExpenseCategoriesPage() {
   await requirePermission("EXPENSE_CATEGORIES", "WRITE");
 
-  const categories = await prisma.expenseCategory.findMany({ orderBy: { name: "asc" } });
+  const categories = await prisma.expenseCategory.findMany({
+    orderBy: { name: "asc" },
+    include: { _count: { select: { expenses: true } } },
+  });
 
   return (
     <div className="flex flex-col gap-6">

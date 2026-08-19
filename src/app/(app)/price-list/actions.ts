@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth/guard";
-import { updateProductPrice, updateProductName, deleteProduct } from "@/server/products";
+import { updateProductPrice, updateProductMinQuantity, updateProductName, deleteProduct } from "@/server/products";
 
 export type UpdatePriceActionResult = { status: "ok" } | { status: "error"; message: string };
 
@@ -14,6 +14,24 @@ export async function updatePriceAction(
   const user = await requireAction("PRICE_LIST", "UPDATE");
 
   const result = await updateProductPrice(user, productId, customerType, rawPrice);
+  if (result.status === "error") {
+    return { status: "error", message: result.message };
+  }
+
+  revalidatePath("/price-list");
+  return { status: "ok" };
+}
+
+export type UpdateMinQuantityActionResult = { status: "ok" } | { status: "error"; message: string };
+
+/** Requested extension beyond the SDD: a wholesale minimum order quantity, per product. */
+export async function updateMinQuantityAction(
+  productId: string,
+  rawMinQuantity: string,
+): Promise<UpdateMinQuantityActionResult> {
+  const user = await requireAction("PRICE_LIST", "UPDATE");
+
+  const result = await updateProductMinQuantity(user, productId, rawMinQuantity);
   if (result.status === "error") {
     return { status: "error", message: result.message };
   }

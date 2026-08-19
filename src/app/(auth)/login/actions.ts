@@ -34,7 +34,7 @@ export async function loginAction(
     message: "Incorrect username or password.",
   };
 
-  if (!user || !user.active) {
+  if (!user || !user.active || user.deletedAt) {
     return genericFailure;
   }
 

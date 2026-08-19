@@ -36,7 +36,7 @@ export function NewProductForm() {
           name="name"
           type="text"
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
@@ -47,7 +47,7 @@ export function NewProductForm() {
         hint="Fixed once created — used for every sale and stock movement of this product"
         errors={state.status === "error" ? state.fieldErrors.unit : undefined}
       >
-        <select id="unit" name="unit" required className="rounded border border-border-subtle px-3 py-2 text-sm">
+        <select id="unit" name="unit" required className="w-full rounded border border-border-subtle px-3 py-2 text-sm">
           <option value="KG">kg</option>
           <option value="PIECE">piece</option>
         </select>

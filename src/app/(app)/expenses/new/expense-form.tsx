@@ -70,7 +70,7 @@ export function ExpenseForm({ categories }: { categories: CategoryOption[] }) {
             name="description"
             type="text"
             required
-            className="rounded border border-border-subtle px-3 py-2 text-sm"
+            className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
           />
         </FormField>
       ) : (
@@ -81,7 +81,7 @@ export function ExpenseForm({ categories }: { categories: CategoryOption[] }) {
               name="employeeName"
               type="text"
               required
-              className="rounded border border-border-subtle px-3 py-2 text-sm"
+              className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
             />
           </FormField>
 
@@ -97,7 +97,7 @@ export function ExpenseForm({ categories }: { categories: CategoryOption[] }) {
               name="periodRef"
               type="month"
               required
-              className="rounded border border-border-subtle px-3 py-2 text-sm"
+              className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
             />
           </FormField>
         </>
@@ -113,7 +113,7 @@ export function ExpenseForm({ categories }: { categories: CategoryOption[] }) {
             id="categoryId"
             name="categoryId"
             required
-            className="rounded border border-border-subtle px-3 py-2 text-sm"
+            className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
           >
             <option value="">Select a category…</option>
             {categories.map((c) => (

@@ -63,7 +63,7 @@ export default async function SaleDetailPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Sale #{sale.id}</h1>
         <div className="flex items-center gap-3 text-sm">
           {canUpdate && (
@@ -80,7 +80,7 @@ export default async function SaleDetailPage({
         updated later.
       </p>
 
-      <div className="grid max-w-lg grid-cols-2 gap-4 text-sm">
+      <div className="grid max-w-lg grid-cols-1 gap-4 text-sm sm:grid-cols-2">
         <div>
           <div className="text-muted">Date</div>
           <DateText value={sale.saleDate} />

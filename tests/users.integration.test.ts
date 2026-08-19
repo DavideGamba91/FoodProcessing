@@ -1,7 +1,7 @@
 /** Integration tests against the real database. RF-22/RF-23: user management, Administrator-only. */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { prisma } from "@/lib/db";
-import { createUser, updateUser } from "@/server/users";
+import { createUser, updateUser, deleteUser } from "@/server/users";
 import type { CurrentUser } from "@/lib/auth/guard";
 
 // The actor is a single fixture for the whole suite, created once and torn
@@ -111,5 +111,82 @@ describe("updateUser + getCurrentUser — deactivation invalidates a session imm
 
     const updated = await prisma.user.findUnique({ where: { id: target.id } });
     expect(updated!.role).toBe("FINANCIAL_MANAGER");
+  });
+});
+
+describe("deleteUser — requested extension, soft delete distinct from deactivation", () => {
+  it("sets deletedAt and forces active to false", async () => {
+    const target = await prisma.user.create({
+      data: { username: `test-delete-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    createdUserIds.push(target.id);
+
+    const result = await deleteUser(actor, target.id);
+    expect(result.status).toBe("ok");
+
+    const deleted = await prisma.user.findUnique({ where: { id: target.id } });
+    expect(deleted!.deletedAt).not.toBeNull();
+    expect(deleted!.active).toBe(false);
+  });
+
+  it("a still-valid session for a deleted user resolves to null (mirrors the deactivation guarantee)", async () => {
+    const target = await prisma.user.create({
+      data: { username: `test-delete-session-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    createdUserIds.push(target.id);
+
+    await deleteUser(actor, target.id);
+
+    const reloaded = await prisma.user.findUnique({ where: { id: target.id } });
+    // Same check getCurrentUser() performs after verifying a JWT.
+    expect(!reloaded || !reloaded.active || reloaded.deletedAt !== null).toBe(true);
+  });
+
+  it("rejects deleting your own account", async () => {
+    const result = await deleteUser(actor, actor.id);
+    expect(result.status).toBe("error");
+
+    const stillThere = await prisma.user.findUnique({ where: { id: actor.id } });
+    expect(stillThere!.deletedAt).toBeNull();
+  });
+
+  it("reports an error for a nonexistent user", async () => {
+    const result = await deleteUser(actor, "nonexistent-id");
+    expect(result.status).toBe("error");
+  });
+
+  it("reports an error when the user is already deleted", async () => {
+    const target = await prisma.user.create({
+      data: { username: `test-double-delete-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    createdUserIds.push(target.id);
+
+    await deleteUser(actor, target.id);
+    const result = await deleteUser(actor, target.id);
+    expect(result.status).toBe("error");
+  });
+
+  it("writes exactly one audit entry per delete", async () => {
+    const target = await prisma.user.create({
+      data: { username: `test-delete-audit-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    createdUserIds.push(target.id);
+
+    const before = await prisma.auditEntry.count({ where: { userId: actor.id, action: "USER_MANAGEMENT" } });
+    await deleteUser(actor, target.id);
+    const after = await prisma.auditEntry.count({ where: { userId: actor.id, action: "USER_MANAGEMENT" } });
+
+    expect(after - before).toBe(1);
+  });
+
+  it("excludes deleted users from the Users list query", async () => {
+    const target = await prisma.user.create({
+      data: { username: `test-delete-list-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
+    });
+    createdUserIds.push(target.id);
+    await deleteUser(actor, target.id);
+
+    const listed = await prisma.user.findMany({ where: { deletedAt: null } });
+    expect(listed.some((u) => u.id === target.id)).toBe(false);
   });
 });

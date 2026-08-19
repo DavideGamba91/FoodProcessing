@@ -96,7 +96,7 @@ export default async function StockPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Stock</h1>
         {canCreate && (
           <Link href="/stock/load" className="text-sm text-accent underline">

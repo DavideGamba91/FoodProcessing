@@ -41,7 +41,7 @@ export function StockLoadForm({ products }: { products: ProductOption[] }) {
           required
           value={selectedProductId}
           onChange={(e) => setSelectedProductId(e.target.value)}
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         >
           {products.map((p) => (
             <option key={p.id} value={p.id}>
@@ -68,7 +68,7 @@ export function StockLoadForm({ products }: { products: ProductOption[] }) {
           type="text"
           inputMode="decimal"
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm tabular"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm tabular"
         />
       </FormField>
 

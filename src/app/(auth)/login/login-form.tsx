@@ -29,7 +29,7 @@ export function LoginForm() {
           type="text"
           autoComplete="username"
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </div>
 
@@ -43,7 +43,7 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </div>
 

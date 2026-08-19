@@ -50,7 +50,7 @@ export function CustomerForm({
           type="text"
           defaultValue={defaults?.name}
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
@@ -61,7 +61,7 @@ export function CustomerForm({
           type="text"
           defaultValue={defaults?.address}
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
@@ -72,7 +72,7 @@ export function CustomerForm({
           type="text"
           defaultValue={defaults?.contactName}
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
@@ -83,7 +83,7 @@ export function CustomerForm({
           type="email"
           defaultValue={defaults?.contactEmail}
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
@@ -94,7 +94,7 @@ export function CustomerForm({
           type="text"
           defaultValue={defaults?.contactPhone}
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 

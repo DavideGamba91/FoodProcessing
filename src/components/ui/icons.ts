@@ -22,4 +22,6 @@ export {
   AlertCircle as IconWarn,
   CheckCircle2 as IconSuccess,
   Info as IconInfo,
+  Menu as IconMenu,
+  X as IconClose,
 } from "lucide-react";

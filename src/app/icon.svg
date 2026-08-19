@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!--
+    Browser-tab icon. Same rising-sun arc as src/components/brand/sun-mark.tsx
+    (the Malawian flag's sun), redrawn on a square canvas and given a solid
+    dark backing so it stays legible as a 16px tab icon, where the mark alone
+    read as a hairline sliver against a bright tab bar. Gradient stops and
+    curve are duplicated by hand rather than shared with sun-mark.tsx: that
+    component renders as inline JSX at request time, this file must be a
+    static asset Next.js can serve directly as `icon`, so the two have no
+    practical way to share source without a build step neither needs otherwise.
+  -->
+  <rect width="64" height="64" rx="12" fill="#0f0f0f" />
+  <defs>
+    <linearGradient id="icon-sun-gradient" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#e8462f" />
+      <stop offset="100%" stop-color="#f5a623" />
+    </linearGradient>
+  </defs>
+  <path d="M10 46 A22 22 0 0 1 54 46 Z" fill="url(#icon-sun-gradient)" />
+</svg>

@@ -8,8 +8,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TableFilters, type FilterField } from "@/components/ui/table-filters";
 import { parseSort } from "@/lib/table-params";
 import { PriceEditRow } from "./price-edit-row";
+import { MinQtyEditRow } from "./min-qty-edit-row";
 import { ProductNameCell } from "./product-name-cell";
 import { DeleteProductButton } from "./delete-product-button";
+import { formatQuantity } from "@/lib/validation/quantity";
 
 interface ProductRow {
   id: string;
@@ -17,6 +19,7 @@ interface ProductRow {
   unit: "KG" | "PIECE";
   wholesaleMinor: number | null;
   retailMinor: number | null;
+  wholesaleMinQtyMilli: number | null;
   everSold: boolean;
 }
 
@@ -82,6 +85,8 @@ export default async function PriceListPage({
       unit: p.unit,
       wholesaleMinor: wholesale ? Math.round(Number(wholesale.price) * 100) : null,
       retailMinor: retail ? Math.round(Number(retail.price) * 100) : null,
+      wholesaleMinQtyMilli:
+        wholesale?.minQuantity != null ? Math.round(Number(wholesale.minQuantity) * 1000) : null,
       everSold: p._count.saleLines > 0,
     };
   });
@@ -108,6 +113,19 @@ export default async function PriceListPage({
           <PriceEditRow productId={r.id} customerType="WHOLESALE_B2B" currentMinor={r.wholesaleMinor} />
         ) : r.wholesaleMinor !== null ? (
           <Money valueMinor={r.wholesaleMinor} />
+        ) : (
+          "—"
+        ),
+    },
+    {
+      key: "wholesaleMinQty",
+      header: "Min. Order (Wholesale)",
+      align: "right",
+      render: (r) =>
+        canUpdate ? (
+          <MinQtyEditRow productId={r.id} unit={r.unit} currentMilli={r.wholesaleMinQtyMilli} />
+        ) : r.wholesaleMinQtyMilli !== null ? (
+          formatQuantity(r.wholesaleMinQtyMilli, r.unit)
         ) : (
           "—"
         ),
@@ -148,7 +166,7 @@ export default async function PriceListPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Price List</h1>
         {canCreate && (
           <Link href="/price-list/new" className="text-sm text-accent underline">

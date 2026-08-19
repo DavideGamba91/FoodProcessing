@@ -26,6 +26,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!login|forbidden|api|_next/static|_next/image|favicon.ico).*)",
+    // balaka-best-seal.svg (public/): the login page's own brand mark must
+    // load for the exact unauthenticated visitor this proxy would otherwise
+    // redirect to /login — excluding it here is what makes that possible.
+    "/((?!login|forbidden|api|_next/static|_next/image|icon.svg|balaka-best-seal.svg).*)",
   ],
 };

@@ -17,6 +17,8 @@ export interface SaleFormProduct {
   unit: "KG" | "PIECE";
   wholesalePriceMinor: number | null;
   retailPriceMinor: number | null;
+  /** Minimum order quantity for a WHOLESALE_B2B line, in milli-units; null means no minimum. */
+  wholesaleMinQtyMilli: number | null;
   stockMilli: number;
 }
 
@@ -205,7 +207,7 @@ export function NewSaleForm({
 
       <input type="hidden" name="lineCount" value={state.lines.length} />
 
-      <div className="grid max-w-lg grid-cols-2 gap-4">
+      <div className="grid max-w-lg grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium">Customer type</label>
           <div role="group" aria-label="Customer type" className="inline-flex rounded border border-border-subtle text-sm">
@@ -240,7 +242,7 @@ export function NewSaleForm({
             value={state.customerId}
             onChange={(e) => dispatch({ type: "SET_CUSTOMER", value: e.target.value })}
             aria-invalid={!!fieldErrors.customerId}
-            className="rounded border border-border-subtle px-3 py-2 text-sm disabled:opacity-50"
+            className="w-full rounded border border-border-subtle px-3 py-2 text-sm disabled:opacity-50"
           >
             <option value="">Select a customer…</option>
             {customers.map((c) => (
@@ -265,7 +267,7 @@ export function NewSaleForm({
             value={state.saleDate}
             onChange={(e) => dispatch({ type: "SET_DATE", value: e.target.value })}
             aria-invalid={!!fieldErrors.saleDate}
-            className="rounded border border-border-subtle px-3 py-2 text-sm"
+            className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
           />
           <p className="text-xs text-muted">Format: dd/mm/yyyy</p>
           {fieldErrors.saleDate && <p className="text-xs text-danger">{fieldErrors.saleDate.join(", ")}</p>}

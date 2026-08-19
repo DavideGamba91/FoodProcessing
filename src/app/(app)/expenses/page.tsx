@@ -160,9 +160,9 @@ export default async function ExpensesPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Expenses</h1>
-        <div className="flex gap-3 text-sm">
+        <div className="flex flex-wrap gap-3 text-sm">
           {canManageCategories && (
             <Link href="/expenses/categories" className="text-accent underline">
               Manage categories

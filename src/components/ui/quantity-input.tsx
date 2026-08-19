@@ -62,7 +62,7 @@ export function QuantityInput({
           const result = validateQuantity(e.target.value, unit);
           onChangeMilli?.(result.valid ? result.milliUnits! : null);
         }}
-        className="rounded border border-border-subtle px-3 py-2 text-sm tabular"
+        className="w-full rounded border border-border-subtle px-3 py-2 text-sm tabular"
       />
     </FormField>
   );

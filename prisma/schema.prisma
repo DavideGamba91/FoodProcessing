@@ -72,7 +72,10 @@ enum ExpenseType {
 /// SDD: tipo_azione (RF-24), plus application extensions: EXPENSE_DELETE
 /// (Admin/Financial Manager deleting an expense), PERMISSION_MANAGEMENT
 /// (Admin editing the CRUD permission matrix), CUSTOMER_DELETE, SALE_EDIT,
-/// SALE_DELETE, and STOCK_ADJUSTMENT (a manual quantity correction).
+/// SALE_DELETE, STOCK_ADJUSTMENT (a manual quantity correction), and
+/// EXPENSE_CATEGORY_MANAGEMENT (Admin activating, deactivating, or deleting
+/// an expense category — mirrors USER_MANAGEMENT covering every admin
+/// action on a User rather than one enum value per toggle).
 enum AuditAction {
   PRICE_CREATE_UPDATE
   SALE_REGISTER
@@ -85,6 +88,7 @@ enum AuditAction {
   SALE_EDIT
   SALE_DELETE
   STOCK_ADJUSTMENT
+  EXPENSE_CATEGORY_MANAGEMENT
 }
 
 /// Application section a permission grant applies to. Matches the
@@ -114,6 +118,13 @@ model User {
   role         Role
   /// SDD: disattivazione logica anziche' cancellazione fisica.
   active       Boolean  @default(true)
+  /// Requested extension beyond the SDD: a soft-delete marker distinct from
+  /// `active` — deactivation is reversible (Reactivate), this is not. Set
+  /// once, alongside forcing `active` to false, and never cleared back to
+  /// null; deleted users are excluded from the Users list entirely. Never
+  /// a hard delete: every relation below is a Restrict FK, since a deleted
+  /// user's past sales/expenses/etc. must remain resolvable forever.
+  deletedAt    DateTime?
   createdAt    DateTime @default(now())
 
   listPrices     ListPrice[]
@@ -175,6 +186,12 @@ model ListPrice {
   customerType CustomerType
   /// MWK, 2 decimals, must be > 0 (RF-01).
   price        Decimal      @db.Decimal(14, 2)
+  /// Requested extension beyond the SDD: minimum order quantity for a
+  /// wholesale/B2B sale line of this product — null means no minimum.
+  /// Same Decimal(12,3) precision as Product quantity everywhere else, since
+  /// it is compared directly against a sale line's quantity (RF-08). Always
+  /// null on the RETAIL_B2C row of a product's pair; nothing reads it there.
+  minQuantity  Decimal?     @db.Decimal(12, 3)
   updatedAt    DateTime     @updatedAt
   /// Only CEO or Administrator may write (RF-01).
   updatedById  String

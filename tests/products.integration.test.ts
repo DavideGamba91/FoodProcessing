@@ -1,7 +1,7 @@
 /** Integration tests against the real database, mirroring tests/expenses.integration.test.ts. */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { prisma } from "@/lib/db";
-import { updateProductName, deleteProduct } from "@/server/products";
+import { updateProductName, deleteProduct, updateProductMinQuantity } from "@/server/products";
 import { createSale } from "@/server/sales";
 import type { CurrentUser } from "@/lib/auth/guard";
 
@@ -86,6 +86,96 @@ describe("updateProductName — requested extension", () => {
 
     const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
     await updateProductName(testUser, product.id, `Renamed ${Date.now()}`);
+    const after = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+
+    expect(after - before).toBe(1);
+  });
+});
+
+describe("updateProductMinQuantity — requested extension (wholesale minimum order quantity)", () => {
+  it("requires a wholesale price to already be set", async () => {
+    const product = await prisma.product.create({ data: { name: `No Price Yet ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductMinQuantity(testUser, product.id, "10");
+    expect(result.status).toBe("error");
+
+    expect(await prisma.listPrice.findFirst({ where: { productId: product.id } })).toBeNull();
+  });
+
+  it("sets a minimum quantity on the WHOLESALE_B2B row", async () => {
+    const product = await prisma.product.create({ data: { name: `Min Qty ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+    await prisma.listPrice.create({
+      data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "100.00", updatedById: testUser.id },
+    });
+
+    const result = await updateProductMinQuantity(testUser, product.id, "25");
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") expect(result.minQuantityMilli).toBe(25000);
+
+    const listPrice = await prisma.listPrice.findUnique({
+      where: { productId_customerType: { productId: product.id, customerType: "WHOLESALE_B2B" } },
+    });
+    expect(Number(listPrice!.minQuantity)).toBe(25);
+  });
+
+  it("clears the minimum when given an empty value", async () => {
+    const product = await prisma.product.create({ data: { name: `Clear Min Qty ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+    await prisma.listPrice.create({
+      data: {
+        productId: product.id,
+        customerType: "WHOLESALE_B2B",
+        price: "100.00",
+        minQuantity: "25.000",
+        updatedById: testUser.id,
+      },
+    });
+
+    const result = await updateProductMinQuantity(testUser, product.id, "");
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") expect(result.minQuantityMilli).toBeNull();
+
+    const listPrice = await prisma.listPrice.findUnique({
+      where: { productId_customerType: { productId: product.id, customerType: "WHOLESALE_B2B" } },
+    });
+    expect(listPrice!.minQuantity).toBeNull();
+  });
+
+  it("is a no-op success clearing a minimum that was never set", async () => {
+    const product = await prisma.product.create({ data: { name: `Never Set ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductMinQuantity(testUser, product.id, "");
+    expect(result.status).toBe("ok");
+  });
+
+  it("rejects a fractional value for a PIECE product", async () => {
+    const product = await prisma.product.create({ data: { name: `Pieces ${Date.now()}`, unit: "PIECE" } });
+    createdProductIds.push(product.id);
+    await prisma.listPrice.create({
+      data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "50.00", updatedById: testUser.id },
+    });
+
+    const result = await updateProductMinQuantity(testUser, product.id, "2.5");
+    expect(result.status).toBe("error");
+  });
+
+  it("reports an error for a nonexistent product", async () => {
+    const result = await updateProductMinQuantity(testUser, "nonexistent-id", "10");
+    expect(result.status).toBe("error");
+  });
+
+  it("writes exactly one audit entry per update", async () => {
+    const product = await prisma.product.create({ data: { name: `Audit Min Qty ${Date.now()}`, unit: "KG" } });
+    createdProductIds.push(product.id);
+    await prisma.listPrice.create({
+      data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "100.00", updatedById: testUser.id },
+    });
+
+    const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+    await updateProductMinQuantity(testUser, product.id, "10");
     const after = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
 
     expect(after - before).toBe(1);

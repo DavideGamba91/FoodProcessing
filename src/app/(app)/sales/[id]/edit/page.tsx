@@ -47,6 +47,8 @@ export default async function EditSalePage({
       unit: p.unit,
       wholesalePriceMinor: wholesale ? Math.round(Number(wholesale.price) * 100) : null,
       retailPriceMinor: retail ? Math.round(Number(retail.price) * 100) : null,
+      wholesaleMinQtyMilli:
+        wholesale?.minQuantity != null ? Math.round(Number(wholesale.minQuantity) * 1000) : null,
       stockMilli: p.stock ? Math.round(Number(p.stock.currentQuantity) * 1000) : 0,
     };
   });

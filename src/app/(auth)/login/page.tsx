@@ -1,6 +1,5 @@
 import { getCurrentUser } from "@/lib/auth/guard";
 import { redirect } from "next/navigation";
-import { SunMark } from "@/components/brand/sun-mark";
 import { LoginForm } from "./login-form";
 
 export default async function LoginPage() {
@@ -11,21 +10,27 @@ export default async function LoginPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <SunMark />
+      <div className="flex flex-col items-center text-center">
         {/*
-         * The name reads as one mark on two lines: "Balaka's Best" carries the
-         * weight, "Food Processing" sits under it as a spaced descriptor.
+         * The full seal — the one place in the app that carries the real
+         * brand mark rather than the compact text lockup used everywhere
+         * else (sidebar, header). It already sets "Balaka's Best" and
+         * "Produced in Balaka · Malawi" in its own engraving, so no text
+         * lockup repeats it here; "Sign in to continue." is the only copy
+         * this screen still needs to be legible on its own.
          */}
-        <h1 className="mt-4 text-2xl leading-tight font-semibold tracking-tight">
-          Balaka&rsquo;s Best
-        </h1>
-        <div className="mt-2 flex items-center gap-2">
-          <span className="h-px w-5 bg-brand-green" aria-hidden="true" />
-          <span className="text-xs font-medium tracking-[0.16em] text-muted uppercase">
-            Food Processing
-          </span>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- static
+            30KB vector, rendered once on this page; next/image's runtime
+            optimizer buys nothing for an SVG it serves unoptimized anyway,
+            and this app avoids extra machinery where a plain tag does the
+            same job (see the no-webfont note in app/layout.tsx). */}
+        <img
+          src="/balaka-best-seal.svg"
+          alt="Balaka's Best — Produced in Balaka, Malawi"
+          width={112}
+          height={99}
+          className="h-[99px] w-28"
+        />
         <p className="mt-4 text-sm text-muted">Sign in to continue.</p>
       </div>
       <LoginForm />

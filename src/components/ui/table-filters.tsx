@@ -37,7 +37,7 @@ export function TableFilters({
   const hasDateField = fields.some((field) => field.kind === "date");
 
   return (
-    <form method="get" action={action} className="flex flex-wrap items-end gap-x-3 gap-y-2">
+    <form method="get" action={action} className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-3 sm:gap-y-2">
       {hidden &&
         Object.entries(hidden).map(([name, value]) =>
           value === undefined || value === "" ? null : (
@@ -59,7 +59,7 @@ export function TableFilters({
         const id = `filter-${field.name}`;
         const value = values[field.name] ?? "";
         const controlClasses =
-          "h-9 rounded border border-border-subtle bg-background px-3 text-sm";
+          "h-9 w-full rounded border border-border-subtle bg-background px-3 text-sm sm:w-auto";
 
         return (
           <div key={field.name} className="flex flex-col gap-1.5">
@@ -88,10 +88,11 @@ export function TableFilters({
         );
       })}
 
-      {/* h-9 matches the controls above so the whole row sits on one baseline. */}
+      {/* h-9 matches the controls above so the whole row sits on one baseline
+          at sm+; full-width on phone like the fields above it. */}
       <button
         type="submit"
-        className="h-9 rounded bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
+        className="h-9 w-full rounded bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover sm:w-auto"
       >
         Apply
       </button>

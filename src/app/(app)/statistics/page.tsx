@@ -137,7 +137,7 @@ export default async function StatisticsPage({
               : "Showing: all time"}
           </p>
 
-          <div className="grid max-w-2xl grid-cols-3 gap-4">
+          <div className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded border border-border-subtle p-4">
               <div className="text-sm text-muted">Total sales</div>
               <div className="mt-1 text-xl font-semibold tabular">

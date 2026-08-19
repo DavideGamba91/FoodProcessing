@@ -32,7 +32,7 @@ export function DateField({
         defaultValue={defaultValue}
         required={required}
         aria-invalid={errors && errors.length > 0}
-        className="rounded border border-border-subtle px-3 py-2 text-sm"
+        className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
       />
     </FormField>
   );

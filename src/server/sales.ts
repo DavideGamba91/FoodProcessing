@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { calculateSale, type CalcSaleInput, type CalcSaleResult } from "@/lib/sales/calc";
-import { validateQuantity } from "@/lib/validation/quantity";
+import { validateQuantity, formatQuantity } from "@/lib/validation/quantity";
 import { parseIsoDateStrict } from "@/lib/format/date";
 import type { CreateSaleInput } from "@/lib/sales/schema";
 import { parseMoneyInput } from "@/lib/format/money";
@@ -98,6 +98,25 @@ async function validateSaleInput(
         quantityErrorMessage(quantityResult.error!, product.unit),
       );
       return null;
+    }
+
+    // Requested extension beyond the SDD: a wholesale/B2B sale line must
+    // meet the product's minimum order quantity, if one is set. Re-checked
+    // on every save (create and edit alike) rather than only for lines the
+    // caller "changed" — updateSale() already replaces every line on every
+    // edit (see its module comment), so there is no per-line dirty state to
+    // key off in the first place. Retail sales and products with no minimum
+    // set (null) skip this entirely.
+    if (input.customerType === "WHOLESALE_B2B" && listPrice.minQuantity !== null) {
+      const minMilli = Math.round(Number(listPrice.minQuantity) * 1000);
+      if (quantityResult.milliUnits! < minMilli) {
+        addFieldError(
+          errors,
+          `${fieldPrefix}.quantity`,
+          `Minimum wholesale order for ${product.name} is ${formatQuantity(minMilli, product.unit)}`,
+        );
+        return null;
+      }
     }
 
     const discountValue = parseDiscountValue(line.lineDiscountType, line.lineDiscountValue);

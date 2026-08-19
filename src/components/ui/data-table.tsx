@@ -50,65 +50,71 @@ export function DataTable<T>({
     return <p className="p-4 text-sm text-muted">{emptyMessage}</p>;
   }
 
+  // overflow-x-auto scopes horizontal scrolling to the table itself rather
+  // than the page, so a table wider than a phone screen scrolls in place
+  // instead of pushing the rest of the layout sideways. whitespace-nowrap
+  // keeps cells from wrap-compressing into an unreadable stack of words.
   return (
-    <table className="w-full text-sm">
-      {caption && <caption className="sr-only">{caption}</caption>}
-      <thead>
-        <tr className="border-b border-border-subtle text-left text-muted">
-          {columns.map((col) => {
-            const sortable =
-              col.sortKey !== undefined && sort !== undefined && basePath !== undefined;
-            const active = sortable && sort.key === col.sortKey;
-            // Clicking the active column flips it; any other column starts ascending.
-            const nextDir = active ? toggleDir(sort.dir) : "asc";
-            return (
-              <th
-                key={col.key}
-                scope="col"
-                aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
-                className={`px-3 py-2 font-medium ${col.align === "right" ? "text-right" : "text-left"}`}
-              >
-                {sortable ? (
-                  <Link
-                    href={
-                      buildHref(basePath, {
-                        ...params,
-                        sort: col.sortKey,
-                        dir: nextDir,
-                        // Re-sorting invalidates the current page offset.
-                        page: undefined,
-                      }) as Route
-                    }
-                    className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                  >
-                    {col.header}
-                    {/* aria-hidden: aria-sort on the th already conveys this. */}
-                    <span aria-hidden="true" className="text-xs">
-                      {active ? (sort.dir === "asc" ? "↑" : "↓") : "↕"}
-                    </span>
-                  </Link>
-                ) : (
-                  col.header
-                )}
-              </th>
-            );
-          })}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={getRowKey(row)} className="border-b border-border-subtle last:border-0">
-            {columns.map((col) => (
-              <td
-                key={col.key}
-                className={`px-3 py-2 ${col.align === "right" ? "text-right" : "text-left"}`}
-              >
-                {col.render(row)}
-              </td>
-            ))}
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm whitespace-nowrap">
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead>
+          <tr className="border-b border-border-subtle text-left text-muted">
+            {columns.map((col) => {
+              const sortable =
+                col.sortKey !== undefined && sort !== undefined && basePath !== undefined;
+              const active = sortable && sort.key === col.sortKey;
+              // Clicking the active column flips it; any other column starts ascending.
+              const nextDir = active ? toggleDir(sort.dir) : "asc";
+              return (
+                <th
+                  key={col.key}
+                  scope="col"
+                  aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                  className={`px-3 py-2 font-medium ${col.align === "right" ? "text-right" : "text-left"}`}
+                >
+                  {sortable ? (
+                    <Link
+                      href={
+                        buildHref(basePath, {
+                          ...params,
+                          sort: col.sortKey,
+                          dir: nextDir,
+                          // Re-sorting invalidates the current page offset.
+                          page: undefined,
+                        }) as Route
+                      }
+                      className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+                    >
+                      {col.header}
+                      {/* aria-hidden: aria-sort on the th already conveys this. */}
+                      <span aria-hidden="true" className="text-xs">
+                        {active ? (sort.dir === "asc" ? "↑" : "↓") : "↕"}
+                      </span>
+                    </Link>
+                  ) : (
+                    col.header
+                  )}
+                </th>
+              );
+            })}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={getRowKey(row)} className="border-b border-border-subtle last:border-0">
+              {columns.map((col) => (
+                <td
+                  key={col.key}
+                  className={`px-3 py-2 ${col.align === "right" ? "text-right" : "text-left"}`}
+                >
+                  {col.render(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

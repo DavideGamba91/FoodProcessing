@@ -36,7 +36,7 @@ export function NewUserForm() {
           type="text"
           autoComplete="off"
           required
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
@@ -48,12 +48,12 @@ export function NewUserForm() {
           autoComplete="new-password"
           required
           minLength={8}
-          className="rounded border border-border-subtle px-3 py-2 text-sm"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
         />
       </FormField>
 
       <FormField id="role" label="Role" required errors={fieldErrors.role}>
-        <select id="role" name="role" required className="rounded border border-border-subtle px-3 py-2 text-sm">
+        <select id="role" name="role" required className="w-full rounded border border-border-subtle px-3 py-2 text-sm">
           {ROLES.map((role) => (
             <option key={role} value={role}>
               {ROLE_LABELS[role]}

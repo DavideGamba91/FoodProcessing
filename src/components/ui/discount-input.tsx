@@ -92,7 +92,7 @@ export function DiscountInput({
           value={raw}
           aria-invalid={errors && errors.length > 0}
           onChange={(e) => handleValueChange(e.target.value)}
-          className="rounded border border-border-subtle px-3 py-2 text-sm tabular"
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm tabular"
         />
       </FormField>
     </div>

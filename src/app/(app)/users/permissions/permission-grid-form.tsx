@@ -31,45 +31,47 @@ export function PermissionGridForm({ matrix }: { matrix: PermissionMatrix }) {
       {RESOURCES.map((resource) => (
         <section key={resource} className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold">{RESOURCE_LABELS[resource]}</h2>
-          <table className="w-full max-w-xl text-sm">
-            <thead>
-              <tr className="border-b border-border-subtle text-left text-muted">
-                <th scope="col" className="py-1 pr-3 font-medium">
-                  Role
-                </th>
-                {ACTIONS.map((action) => (
-                  <th key={action} scope="col" className="px-2 py-1 text-center font-medium">
-                    {action.charAt(0) + action.slice(1).toLowerCase()}
+          <div className="overflow-x-auto">
+            <table className="w-full max-w-xl text-sm">
+              <thead>
+                <tr className="border-b border-border-subtle text-left text-muted">
+                  <th scope="col" className="py-1 pr-3 font-medium">
+                    Role
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {ROLES.map((role) => (
-                <tr key={role} className="border-b border-border-subtle last:border-0">
-                  <td className="py-1.5 pr-3">{ROLE_LABELS[role]}</td>
-                  {ACTIONS.map((action) => {
-                    const fieldName = `grant.${role}.${resource}.${action}`;
-                    const checked = matrix[role][resource][action];
-                    return (
-                      <td key={action} className="px-2 py-1.5 text-center">
-                        {resource === "AUDIT_LOG" ? (
-                          <input type="checkbox" checked={checked} disabled readOnly aria-label={fieldName} />
-                        ) : (
-                          <input
-                            type="checkbox"
-                            name={fieldName}
-                            defaultChecked={checked}
-                            aria-label={fieldName}
-                          />
-                        )}
-                      </td>
-                    );
-                  })}
+                  {ACTIONS.map((action) => (
+                    <th key={action} scope="col" className="px-2 py-1 text-center font-medium">
+                      {action.charAt(0) + action.slice(1).toLowerCase()}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {ROLES.map((role) => (
+                  <tr key={role} className="border-b border-border-subtle last:border-0">
+                    <td className="py-1.5 pr-3">{ROLE_LABELS[role]}</td>
+                    {ACTIONS.map((action) => {
+                      const fieldName = `grant.${role}.${resource}.${action}`;
+                      const checked = matrix[role][resource][action];
+                      return (
+                        <td key={action} className="px-2 py-1.5 text-center">
+                          {resource === "AUDIT_LOG" ? (
+                            <input type="checkbox" checked={checked} disabled readOnly aria-label={fieldName} />
+                          ) : (
+                            <input
+                              type="checkbox"
+                              name={fieldName}
+                              defaultChecked={checked}
+                              aria-label={fieldName}
+                            />
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ))}
 
