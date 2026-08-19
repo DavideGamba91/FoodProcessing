@@ -22,7 +22,6 @@
  */
 import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { createInterface } from "node:readline";
 
 import { applyExpenseCategories, applyPermissionMatrix } from "./seed-data";
 
@@ -41,27 +40,55 @@ const MIN_PASSWORD_LENGTH = 12;
 /** Published in README.md as a development credential; never valid here. */
 const FORBIDDEN_PASSWORDS = new Set(["password123", "changeme", "admin"]);
 
-/** Reads a password from the TTY without echoing it. */
+/**
+ * Reads a password from the terminal without echoing it.
+ *
+ * Uses raw mode on stdin rather than readline: readline's own echo suppression
+ * requires overriding an internal, and doing so also swallows the prompt, which
+ * makes the script look like it has hung rather than like it is waiting.
+ */
 async function promptPassword(prompt: string): Promise<string> {
   const input = process.stdin;
-  if (!input.isTTY) {
+  if (!input.isTTY || typeof input.setRawMode !== "function") {
     throw new Error(
-      "ADMIN_PASSWORD is not set and stdin is not a terminal, so it cannot be prompted for. " +
-        "Set ADMIN_PASSWORD, or run this from an interactive shell.",
+      "ADMIN_PASSWORD is not set and stdin is not an interactive terminal, so it cannot be " +
+        "prompted for. Set ADMIN_PASSWORD in the environment and re-run.",
     );
   }
 
-  const rl = createInterface({ input, output: process.stdout, terminal: true });
-  // `terminal: true` echoes by default; muting the output stream is what keeps
-  // the password off the screen while it is typed.
-  const asMutable = rl as unknown as { output?: NodeJS.WriteStream; _writeToOutput?: (s: string) => void };
-  asMutable._writeToOutput = () => {};
+  process.stdout.write(prompt);
+  input.setRawMode(true);
+  input.resume();
+  input.setEncoding("utf8");
 
   try {
-    process.stdout.write(prompt);
-    return await new Promise<string>((resolve) => rl.question("", (answer) => resolve(answer)));
+    return await new Promise<string>((resolve, reject) => {
+      let value = "";
+      const onData = (chunk: string) => {
+        for (const ch of chunk) {
+          if (ch === "\r" || ch === "\n") {
+            input.removeListener("data", onData);
+            resolve(value);
+            return;
+          }
+          if (ch === "\u0003") {
+            input.removeListener("data", onData);
+            reject(new Error("Cancelled."));
+            return;
+          }
+          if (ch === "\u007f" || ch === "\b") {
+            value = value.slice(0, -1);
+            continue;
+          }
+          // Ignore remaining control characters (arrow keys, escapes).
+          if (ch >= " ") value += ch;
+        }
+      };
+      input.on("data", onData);
+    });
   } finally {
-    rl.close();
+    input.setRawMode(false);
+    input.pause();
     process.stdout.write("\n");
   }
 }
