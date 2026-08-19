@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    # The integration suites exercise real Prisma queries rather than mocks, so
+    # CI needs a real database. Mirrors docker-compose.yml.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: foodprocessing
+          POSTGRES_PASSWORD: foodprocessing
+          POSTGRES_DB: foodprocessing
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U foodprocessing"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://foodprocessing:foodprocessing@localhost:5432/foodprocessing?schema=public
+      DIRECT_URL: postgresql://foodprocessing:foodprocessing@localhost:5432/foodprocessing?schema=public
+      # Test-only value. Must clear the 32-character minimum in src/lib/env.ts.
+      AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      # Guards the failure mode that blocked the first deployment: `prisma db
+      # push` applied changes locally that no migration recorded, so a fresh
+      # database built from prisma/migrations/ was missing columns the code
+      # reads on every request. Exits non-zero when schema and migrations
+      # disagree.
+      # migrate diff replays migrations into this database; it must already exist.
+      - name: Create shadow database
+        run: >-
+          psql "$DATABASE_URL" -c "CREATE DATABASE ci_shadow;"
+
+      - name: Check migrations describe the schema
+        run: >-
+          npx prisma migrate diff
+          --from-migrations prisma/migrations
+          --to-schema-datamodel prisma/schema.prisma
+          --shadow-database-url "postgresql://foodprocessing:foodprocessing@localhost:5432/ci_shadow"
+          --exit-code
+
+      - run: npm run typecheck
+
+      - run: npm run lint
+
+      - run: npm test

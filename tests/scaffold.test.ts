@@ -11,7 +11,9 @@ const root = join(__dirname, "..");
 describe("scaffold", () => {
   it("targets postgresql in the prisma schema", () => {
     const schema = readFileSync(join(root, "prisma", "schema.prisma"), "utf8");
-    expect(schema).toContain('provider = "postgresql"');
+    expect(schema).toMatch(/provider\s*=\s*"postgresql"/);
+    // directUrl: Neon needs the unpooled endpoint for migrations (see schema.prisma).
+    expect(schema).toMatch(/directUrl\s*=\s*env\("DIRECT_URL"\)/);
   });
 
   it("declares all 11 SDD entities", () => {
@@ -46,7 +48,9 @@ describe("scaffold", () => {
   });
 
   it("seeds the 6 expense categories in English (EN-US requirement)", () => {
-    const seed = readFileSync(join(root, "prisma", "seed.ts"), "utf8");
+    // Shared by prisma/seed.ts and prisma/seed-production.ts, so the grid and
+    // the categories cannot drift between development and production.
+    const seed = readFileSync(join(root, "prisma", "seed-data.ts"), "utf8");
     for (const name of [
       "Raw materials",
       "Packaging",

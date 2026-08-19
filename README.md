@@ -12,6 +12,7 @@ The binding specification is [`FoodProcessing-SDD.md`](./FoodProcessing-SDD.md).
 | Database | PostgreSQL 16 via Prisma 6 |
 | Styling | Tailwind CSS v4 (CSS-first — configured in `src/app/globals.css`, no `tailwind.config.ts`) |
 | Tests | Vitest 4 |
+| Hosting | Vercel (Frankfurt `fra1`) + Neon PostgreSQL |
 
 ## Prerequisites
 
@@ -37,9 +38,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 The app refuses to boot if `AUTH_SECRET` is missing or shorter than 32 characters — `src/lib/env.ts` validates the environment once, at startup, rather than letting a missing secret degrade silently.
 
+`.env.example` also sets `DIRECT_URL`, which the Prisma CLI needs for migrations. Locally it points at the same Docker database as `DATABASE_URL`; the two differ only in production, where Neon serves a pooled and a direct endpoint (see [Deployment](#deployment)).
+
 ### Seeded development accounts
 
-All five accounts share the password `password123`. They exist so the RF-23 permission matrix can be exercised across every role; they are development-only.
+**Local development only — these accounts are never created in production.** All five share the password `password123`, so the RF-23 permission matrix can be exercised across every role. The production database is bootstrapped by `prisma/seed-production.ts`, which creates a single Administrator with a password supplied at run time and none of this data (see [Deployment](#deployment)).
 
 | Username | Role |
 |---|---|
@@ -63,6 +66,7 @@ All five accounts share the password `password123`. They exist so the RF-23 perm
 | `npm run db:migrate` | Create and apply a migration |
 | `npm run db:push` | Push schema without a migration (early dev only) |
 | `npm run db:seed` | Load development data |
+| `npm run db:bootstrap:prod` | Bootstrap a **production** database (categories, permission grid, one admin) |
 | `npm run db:reset` | Drop, recreate, re-seed |
 | `npm run db:studio` | Prisma Studio |
 
@@ -180,6 +184,74 @@ Lucide's own contribution was checked separately by scanning the built chunks: t
 Byte-identical to the previous measurement. Sorting and filtering add **no** client JavaScript: column headers are `<Link>`s and the filter form is a plain `<form method="get">`, so both are page navigations handled on the server. That is the reason the feature was built on URL params rather than client-side state — and it is also what makes sorting correct across pagination, since the database orders the whole result set rather than the 25 rows already in the browser.
 
 Measure against `npm run start`, never `npm run dev` — dev bundles are unminified and carry the HMR runtime, which reports roughly 4.6× the real figure.
+
+## Deployment
+
+Hosted on **Vercel**, backed by **Neon** (managed PostgreSQL). Both run in the same
+region — `eu-central-1` / `fra1` (Frankfurt) — because every page issues several
+sequential Prisma queries, so a split region multiplies round-trip latency. Neon's
+region cannot be changed after the project is created.
+
+### Environment variables
+
+Set all four on Vercel for **Production** and **Preview**. They are needed at build
+time as well as at runtime: `src/lib/env.ts` validates the environment at import, and
+`next build` evaluates modules that reach it.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Neon **pooled** string (hostname contains `-pooler`), with `?sslmode=require&pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL` | Neon **direct** string (no `-pooler`), with `?sslmode=require` |
+| `AUTH_SECRET` | ≥32 characters, unique per environment |
+| `SESSION_TTL_HOURS` | `8` (optional; this is the default) |
+
+Two connection strings are required because Prisma Client runs against the pooled
+endpoint, while `prisma migrate deploy` needs the direct one — PgBouncer in transaction
+mode cannot hold the session-level advisory lock migrations take. `connection_limit=1`
+suits serverless, where each invocation is its own short-lived process.
+
+`AUTH_SECRET` must also be readable from the Edge runtime, since `src/proxy.ts` verifies
+the session cookie there. Do not set `NODE_ENV` — Vercel sets it, and that is what makes
+the `fp_session` cookie `secure`.
+
+Preview deployments must **not** point at the production database: the build migrates on
+deploy, so a preview would migrate production. Use a Neon branch instead.
+
+### Migrations run on deploy
+
+`npm run build` is `prisma migrate deploy && prisma generate && next build`, so pushing
+to `main` applies pending migrations to production. Two consequences worth knowing:
+
+- A destructive migration ships with the code, with no human gate.
+- Concurrent builds contend for the migration advisory lock; the second waits or fails
+  rather than corrupting the schema. Enable cancelling of superseded builds in Vercel.
+
+Never use `prisma db push` against a database that migrations manage — that is how
+`schema.prisma` silently diverged from `prisma/migrations/` before the first deploy.
+`prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --exit-code`
+returns 0 when they agree, and is worth running before every push.
+
+### Bootstrapping a new production database
+
+A freshly migrated database is unusable until this runs: there are no users, and with no
+`RolePermission` rows `can()` denies everything, so every page redirects to `/forbidden`.
+
+Run it locally against Neon's **direct** connection, not from the Vercel build:
+
+```powershell
+$env:DATABASE_URL="<neon direct string>"
+$env:DIRECT_URL="<neon direct string>"
+$env:ADMIN_USERNAME="admin"
+npm run db:bootstrap:prod        # prompts for the password
+```
+
+It creates the 6 expense categories, all 35 permission grants, and one Administrator —
+no demo products, customers, or other role accounts; create those through `/users`.
+
+It is safe to re-run: an existing admin's password is left untouched (`--force-password`
+overrides), and an existing permission grid is not reverted to defaults
+(`--reset-permissions` overrides). The password is stored only as a bcrypt hash and there
+is no recovery flow, so record it somewhere durable.
 
 ## Project layout
 

@@ -14,106 +14,12 @@
  *
  * Idempotent: re-running upserts rather than duplicating.
  */
-import { PrismaClient, Role, UnitOfMeasure, CustomerType, PermissionSection } from "@prisma/client";
+import { PrismaClient, Role, UnitOfMeasure, CustomerType } from "@prisma/client";
+import { applyExpenseCategories, applyPermissionMatrix } from "./seed-data";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
-interface Grant {
-  canCreate?: boolean;
-  canRead?: boolean;
-  canUpdate?: boolean;
-  canDelete?: boolean;
-}
-
-/**
- * The starting CRUD matrix, carrying forward every decision already
- * documented in the (now retired) hardcoded src/lib/auth/permissions.ts
- * table, translated from the old NONE/READ/WRITE levels:
- *   - WRITE on a section that only ever creates new records (Price List's
- *     product creation, Sales/Stock's sale+load registration, Expenses'
- *     registration, Users' creation) becomes canCreate: true, canRead: true.
- *   - WRITE on a section with an edit flow (Customers' edit page, price
- *     edits, category deactivation, user role/active changes) additionally
- *     sets canUpdate: true.
- *   - READ-only stays canRead: true only.
- *   - New per this feature request: Administrator and Financial Manager
- *     both get canDelete: true on EXPENSES (expense deletion did not exist
- *     before this seed).
- *   - The Administrator is a superuser: full CRUD on every section except
- *     AUDIT_LOG (append-only, no write capability exists for any role).
- *   - CEO and Administrator both have canCreate on SALES_STOCK — the
- *     resolved SDD contradiction (section 2.3 permits CEO/Admin to
- *     register a sale, overriding section 3's stricter READ-only table).
- */
-const PERMISSION_MATRIX: Record<Role, Partial<Record<PermissionSection, Grant>>> = {
-  CEO: {
-    // canDelete: only a product never sold can actually be removed
-    // (deleteProduct() enforces this) — the grant is what lets the role
-    // attempt it at all, not a bypass of that rule.
-    PRICE_LIST: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    SALES_STOCK: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    EXPENSES: { canRead: true },
-    EXPENSE_CATEGORIES: { canRead: true },
-    STATISTICS: { canRead: true },
-    AUDIT_LOG: {},
-    USERS: {},
-  },
-  ADMINISTRATOR: {
-    PRICE_LIST: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    SALES_STOCK: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    EXPENSES: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    EXPENSE_CATEGORIES: { canCreate: true, canRead: true, canUpdate: true },
-    // Superuser: canUpdate is a no-op beyond canRead (Statistics has no
-    // editable fields), set anyway so the matrix is internally consistent
-    // — "superuser" means write capability everywhere one exists, not
-    // write-except-where-it-happens-not-to-matter.
-    STATISTICS: { canRead: true, canUpdate: true },
-    AUDIT_LOG: { canRead: true },
-    USERS: { canCreate: true, canRead: true, canUpdate: true },
-  },
-  FINANCIAL_MANAGER: {
-    PRICE_LIST: { canRead: true },
-    SALES_STOCK: { canRead: true },
-    EXPENSES: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    EXPENSE_CATEGORIES: { canRead: true },
-    STATISTICS: { canRead: true },
-    AUDIT_LOG: {},
-    USERS: {},
-  },
-  PRODUCTION_MANAGER: {
-    PRICE_LIST: { canRead: true },
-    // Requested extension: Customers/Sales/Stock records can be edited or
-    // deleted — Production Manager is the role that registers them in the
-    // first place, so it also gets canUpdate/canDelete on the same
-    // SALES_STOCK section.
-    SALES_STOCK: { canCreate: true, canRead: true, canUpdate: true, canDelete: true },
-    EXPENSES: {},
-    EXPENSE_CATEGORIES: { canRead: true },
-    STATISTICS: {},
-    AUDIT_LOG: {},
-    USERS: {},
-  },
-  ITALY_SUPERVISOR: {
-    PRICE_LIST: { canRead: true },
-    SALES_STOCK: { canRead: true },
-    EXPENSES: { canRead: true },
-    EXPENSE_CATEGORIES: { canRead: true },
-    STATISTICS: { canRead: true },
-    AUDIT_LOG: {},
-    USERS: {},
-  },
-};
-
-/** SDD: Materie prime, Imballaggi, Stipendi, Utenze, Manutenzione, Altro. */
-const EXPENSE_CATEGORIES = [
-  "Raw materials",
-  "Packaging",
-  "Salaries",
-  "Utilities",
-  "Maintenance",
-  "Other",
-];
 
 /** Development credentials only — never ship these to a real deployment. */
 const USERS: Array<{ username: string; role: Role }> = [
@@ -143,14 +49,8 @@ const PRODUCTS: Array<{
 async function main() {
   console.log("Seeding database...");
 
-  for (const name of EXPENSE_CATEGORIES) {
-    await prisma.expenseCategory.upsert({
-      where: { name },
-      update: { active: true },
-      create: { name, active: true },
-    });
-  }
-  console.log(`  expense categories: ${EXPENSE_CATEGORIES.length}`);
+  const categoryCount = await applyExpenseCategories(prisma);
+  console.log(`  expense categories: ${categoryCount}`);
 
   const passwordHash = await bcrypt.hash(DEV_PASSWORD, 10);
   const users: Record<string, string> = {};
@@ -208,31 +108,8 @@ async function main() {
   });
   console.log("  customers: 1");
 
-  let grantCount = 0;
-  for (const role of Object.values(Role)) {
-    for (const section of Object.values(PermissionSection)) {
-      const grant = PERMISSION_MATRIX[role][section] ?? {};
-      await prisma.rolePermission.upsert({
-        where: { role_section: { role, section } },
-        update: {
-          canCreate: grant.canCreate ?? false,
-          canRead: grant.canRead ?? false,
-          canUpdate: grant.canUpdate ?? false,
-          canDelete: grant.canDelete ?? false,
-        },
-        create: {
-          role,
-          section,
-          canCreate: grant.canCreate ?? false,
-          canRead: grant.canRead ?? false,
-          canUpdate: grant.canUpdate ?? false,
-          canDelete: grant.canDelete ?? false,
-        },
-      });
-      grantCount++;
-    }
-  }
-  console.log(`  permission grants: ${grantCount} (${Object.values(Role).length} roles x ${Object.values(PermissionSection).length} sections)`);
+  const grantCount = await applyPermissionMatrix(prisma);
+  console.log(`  permission grants: ${grantCount} (${Object.values(Role).length} roles x 7 sections)`);
 
   console.log("Seed complete.");
 }

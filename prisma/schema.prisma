@@ -15,8 +15,13 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Neon serves a pooled (PgBouncer) endpoint and a direct one. Prisma Client
+  // uses the pooled url; migrations need the direct one, because PgBouncer in
+  // transaction mode cannot hold the session-level advisory lock that
+  // `migrate deploy` takes. Locally both point at the same Docker Postgres.
+  directUrl = env("DIRECT_URL")
 }
 
 // ---------------------------------------------------------------------------
