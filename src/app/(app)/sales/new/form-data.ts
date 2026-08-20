@@ -13,6 +13,7 @@ export function parseSaleFormData(formData: FormData) {
   return createSaleSchema.safeParse({
     customerType: formData.get("customerType"),
     customerId: formData.get("customerId") || undefined,
+    invoiceNumber: formData.get("invoiceNumber") || undefined,
     saleDate: formData.get("saleDate"),
     lines,
     totalDiscountType: formData.get("totalDiscountType"),

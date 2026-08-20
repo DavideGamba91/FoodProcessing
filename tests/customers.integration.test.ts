@@ -6,6 +6,7 @@ import { createSale } from "@/server/sales";
 import type { CurrentUser } from "@/lib/auth/guard";
 
 let testUser: CurrentUser;
+let testCategoryId: string;
 const createdCustomerIds: string[] = [];
 const createdProductIds: string[] = [];
 const createdSaleIds: string[] = [];
@@ -17,6 +18,13 @@ beforeAll(async () => {
     create: { username: "test-customers-integration", passwordHash: "unused", role: "ADMINISTRATOR" },
   });
   testUser = { id: user.id, username: user.username, role: user.role };
+
+  const category = await prisma.productCategory.upsert({
+    where: { name: "Test Customers Integration Category" },
+    update: {},
+    create: { name: "Test Customers Integration Category" },
+  });
+  testCategoryId = category.id;
 });
 
 afterEach(async () => {
@@ -36,6 +44,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await prisma.user.delete({ where: { id: testUser.id } });
+  await prisma.productCategory.delete({ where: { id: testCategoryId } });
   await prisma.$disconnect();
 });
 
@@ -54,7 +63,9 @@ async function makeCustomer() {
 }
 
 async function makeProduct() {
-  const product = await prisma.product.create({ data: { name: `Cust Test Product ${Date.now()}-${Math.random()}`, unit: "KG" } });
+  const product = await prisma.product.create({
+    data: { name: `Cust Test Product ${Date.now()}-${Math.random()}`, unit: "KG", categoryId: testCategoryId },
+  });
   createdProductIds.push(product.id);
   await prisma.listPrice.create({
     data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "100.00", updatedById: testUser.id },
@@ -81,6 +92,7 @@ describe("deleteCustomer — requested extension", () => {
     const saleResult = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",

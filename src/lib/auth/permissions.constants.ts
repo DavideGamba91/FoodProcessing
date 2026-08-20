@@ -85,7 +85,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/price-list", label: "Price List", resource: "PRICE_LIST" },
   { href: "/customers", label: "Customers", resource: "SALES_STOCK" },
   { href: "/sales", label: "Sales", resource: "SALES_STOCK" },
-  { href: "/stock", label: "Stock", resource: "SALES_STOCK" },
+  { href: "/stock", label: "Finished goods stock", resource: "SALES_STOCK" },
   { href: "/expenses", label: "Expenses", resource: "EXPENSES" },
   { href: "/statistics", label: "Statistics", resource: "STATISTICS" },
   { href: "/audit-log", label: "Audit Log", resource: "AUDIT_LOG" },

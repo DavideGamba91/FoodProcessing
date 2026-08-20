@@ -8,7 +8,12 @@ import { Button } from "@/components/ui/button";
 
 const initialState: CreateProductState = { status: "idle" };
 
-export function NewProductForm() {
+interface ProductCategoryOption {
+  id: string;
+  name: string;
+}
+
+export function NewProductForm({ categories }: { categories: ProductCategoryOption[] }) {
   const [state, formAction, isPending] = useActionState(createProductAction, initialState);
 
   const summaryErrors =
@@ -50,6 +55,30 @@ export function NewProductForm() {
         <select id="unit" name="unit" required className="w-full rounded border border-border-subtle px-3 py-2 text-sm">
           <option value="KG">kg</option>
           <option value="PIECE">piece</option>
+        </select>
+      </FormField>
+
+      <FormField
+        id="categoryId"
+        label="Category"
+        required
+        errors={state.status === "error" ? state.fieldErrors.categoryId : undefined}
+      >
+        <select
+          id="categoryId"
+          name="categoryId"
+          required
+          defaultValue=""
+          className="w-full rounded border border-border-subtle px-3 py-2 text-sm"
+        >
+          <option value="" disabled>
+            Select a category
+          </option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </select>
       </FormField>
 

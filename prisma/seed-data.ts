@@ -128,6 +128,27 @@ export async function applyExpenseCategories(prisma: PrismaClient): Promise<numb
   return EXPENSE_CATEGORIES.length;
 }
 
+/** Starting set of product categories, grouping the seeded PRODUCTS in prisma/seed.ts. */
+export const PRODUCT_CATEGORIES = ["Cheese", "Dairy", "Uncategorized"];
+
+/**
+ * Upserts the product categories. Idempotent, same shape as
+ * applyExpenseCategories(). "Uncategorized" is also created here (in
+ * addition to the fixed row the add-category migration inserted directly)
+ * so a from-scratch `prisma migrate deploy` + `prisma db seed` on a fresh
+ * database ends up with the same category set either way.
+ */
+export async function applyProductCategories(prisma: PrismaClient): Promise<number> {
+  for (const name of PRODUCT_CATEGORIES) {
+    await prisma.productCategory.upsert({
+      where: { name },
+      update: { active: true },
+      create: { name, active: true },
+    });
+  }
+  return PRODUCT_CATEGORIES.length;
+}
+
 /**
  * Writes one RolePermission row per (role, section) pair — the full grid, so
  * every lookup in can()/canLevel() finds a row rather than falling through to

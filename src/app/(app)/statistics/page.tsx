@@ -21,43 +21,31 @@ import { formatQuantity } from "@/lib/validation/quantity";
  * RF-21: sales, costs and margin, recalculated on every request. Plain
  * numbers and tables — no chart library, per the 3G performance budget.
  *
- * The period and customer-category filters are a documented extension
- * beyond the SDD's parameterless /api/stats/summary: TableFilters keeps the
- * page fully server-rendered (no client JS, one request per filter change,
+ * The period filter is a documented extension beyond the SDD's
+ * parameterless /api/stats/summary: TableFilters keeps the page fully
+ * server-rendered (no client JS, one request per filter change,
  * shareable/bookmarkable URL) rather than turning this into a client
  * component with its own fetch. Sales are filtered by Sale.saleDate and
  * costs by Expense.date — the business date on each record, not when it
  * was saved.
- *
- * The customer-category filter (customerType) only narrows sales-derived
- * figures — Total sales and the customer/product breakdowns. Total costs
- * and Expenses-by-category are always the full, unfiltered expense total
- * for the period, since Expense has no notion of customer category; Margin
- * is filtered-sales minus unfiltered-costs, so it is not a "B2B margin" in
- * the strict sense when a category filter is active.
  */
 export default async function StatisticsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; category?: string }>;
+  searchParams: Promise<{ from?: string; to?: string }>;
 }) {
   await requirePermission("STATISTICS", "READ");
 
   const sp = await searchParams;
-  const { from: fromRaw, to: toRaw, category: categoryRaw } = sp;
+  const { from: fromRaw, to: toRaw } = sp;
 
   const from = fromRaw ? parseIsoDateStrict(fromRaw) : null;
   const to = toRaw ? parseIsoDateStrict(toRaw) : null;
   const invalidRange = (fromRaw && !from) || (toRaw && !to);
-  const customerType =
-    categoryRaw === "WHOLESALE_B2B" || categoryRaw === "RETAIL_B2C" ? categoryRaw : undefined;
 
-  // Typed explicitly: an inferred literal widens customerType to string,
-  // which Prisma's enum filter rejects under exactOptionalPropertyTypes.
   const period: StatsPeriod = {
     from: parseDateParam(fromRaw),
     to: parseDateParam(toRaw),
-    customerType,
   };
 
   const [summary, salesByCustomer, salesByProduct, expensesByCategory] = invalidRange
@@ -72,19 +60,9 @@ export default async function StatisticsPage({
   const filters: FilterField[] = [
     { kind: "date", name: "from", label: "From" },
     { kind: "date", name: "to", label: "To" },
-    {
-      kind: "select",
-      name: "category",
-      label: "Customer category",
-      options: [
-        { value: "", label: "All" },
-        { value: "WHOLESALE_B2B", label: "Wholesale / B2B" },
-        { value: "RETAIL_B2C", label: "Retail / B2C" },
-      ],
-    },
   ];
 
-  const activeParams = { from: sp.from, to: sp.to, category: sp.category };
+  const activeParams = { from: sp.from, to: sp.to };
 
   const customerColumns: DataTableColumn<CustomerSalesRow>[] = [
     { key: "customer", header: "Customer", render: (r) => r.customerName },

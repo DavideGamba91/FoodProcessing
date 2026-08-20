@@ -37,6 +37,7 @@ interface DraftLine {
 interface FormState {
   customerType: "WHOLESALE_B2B" | "RETAIL_B2C";
   customerId: string;
+  invoiceNumber: string;
   saleDate: string;
   lines: DraftLine[];
   totalDiscountType: DiscountType;
@@ -46,6 +47,7 @@ interface FormState {
 type Action =
   | { type: "SET_CUSTOMER_TYPE"; value: "WHOLESALE_B2B" | "RETAIL_B2C" }
   | { type: "SET_CUSTOMER"; value: string }
+  | { type: "SET_INVOICE_NUMBER"; value: string }
   | { type: "SET_DATE"; value: string }
   | { type: "ADD_LINE" }
   | { type: "REMOVE_LINE"; index: number }
@@ -62,14 +64,18 @@ function reducer(state: FormState, action: Action): FormState {
   switch (action.type) {
     case "SET_CUSTOMER_TYPE":
       // RF-14: switching to Retail clears the customer selection — a
-      // Retail sale carries zero additional customer fields.
+      // Retail sale carries zero additional customer fields. Invoice
+      // number is B2B-only for the same reason, so it is cleared alongside.
       return {
         ...state,
         customerType: action.value,
         customerId: action.value === "RETAIL_B2C" ? "" : state.customerId,
+        invoiceNumber: action.value === "RETAIL_B2C" ? "" : state.invoiceNumber,
       };
     case "SET_CUSTOMER":
       return { ...state, customerId: action.value };
+    case "SET_INVOICE_NUMBER":
+      return { ...state, invoiceNumber: action.value };
     case "SET_DATE":
       return { ...state, saleDate: action.value };
     case "ADD_LINE":
@@ -105,6 +111,7 @@ const initialActionState: SaleFormState = { status: "idle" };
 export interface SaleFormInitialValues {
   customerType: "WHOLESALE_B2B" | "RETAIL_B2C";
   customerId: string;
+  invoiceNumber: string;
   saleDate: string;
   lines: Array<{
     productId: string;
@@ -145,6 +152,7 @@ export function NewSaleForm({
     initialValues ?? {
       customerType: "WHOLESALE_B2B",
       customerId: "",
+      invoiceNumber: "",
       saleDate: today,
       lines: [emptyLine()],
       totalDiscountType: "PERCENTAGE",
@@ -253,6 +261,26 @@ export function NewSaleForm({
           </select>
           {fieldErrors.customerId && (
             <p className="text-xs text-danger">{fieldErrors.customerId.join(", ")}</p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label htmlFor="invoiceNumber" className="text-sm font-medium">
+            Invoice n.
+          </label>
+          <input
+            id="invoiceNumber"
+            name="invoiceNumber"
+            type="text"
+            maxLength={30}
+            disabled={state.customerType === "RETAIL_B2C"}
+            value={state.invoiceNumber}
+            onChange={(e) => dispatch({ type: "SET_INVOICE_NUMBER", value: e.target.value })}
+            aria-invalid={!!fieldErrors.invoiceNumber}
+            className="w-full rounded border border-border-subtle px-3 py-2 text-sm disabled:opacity-50"
+          />
+          {fieldErrors.invoiceNumber && (
+            <p className="text-xs text-danger">{fieldErrors.invoiceNumber.join(", ")}</p>
           )}
         </div>
 

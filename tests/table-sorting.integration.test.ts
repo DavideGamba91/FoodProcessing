@@ -20,15 +20,19 @@ const SUFFIX = `sortfilter-${Date.now()}`;
 const createdProductIds: string[] = [];
 const createdExpenseIds: string[] = [];
 let categoryId: string;
+let productCategoryId: string;
 let userId: string;
 
 beforeAll(async () => {
+  const productCategory = await prisma.productCategory.findFirstOrThrow({ where: { active: true } });
+  productCategoryId = productCategory.id;
+
   const products = await Promise.all(
     [
       { name: `zeta-${SUFFIX}`, unit: "KG" as const },
       { name: `alpha-${SUFFIX}`, unit: "PIECE" as const },
       { name: `middle-${SUFFIX}`, unit: "KG" as const },
-    ].map((data) => prisma.product.create({ data })),
+    ].map((data) => prisma.product.create({ data: { ...data, categoryId: productCategoryId } })),
   );
   createdProductIds.push(...products.map((p) => p.id));
 

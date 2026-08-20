@@ -70,6 +70,7 @@ export default async function EditSalePage({
         initialValues={{
           customerType: sale.customerType,
           customerId: sale.customerId ?? "",
+          invoiceNumber: sale.invoiceNumber ?? "",
           saleDate: toDateInputValue(sale.saleDate),
           lines: sale.lines.map((l) => ({
             productId: l.productId,

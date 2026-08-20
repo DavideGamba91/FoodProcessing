@@ -31,6 +31,14 @@ export const createSaleSchema = z.object({
   customerType: z.enum(["WHOLESALE_B2B", "RETAIL_B2C"]),
   // Present only when customerType is WHOLESALE_B2B (RF-09, RF-14).
   customerId: z.string().trim().optional(),
+  // Present (and required) only when customerType is WHOLESALE_B2B — same
+  // shape as customerId above. The 30-char cap matches Sale.invoiceNumber's
+  // @db.VarChar(30).
+  invoiceNumber: z
+    .string()
+    .trim()
+    .max(30, "Invoice number must be 30 characters or fewer")
+    .optional(),
   // "yyyy-mm-dd" from <input type="date">; calendar-validity is checked by
   // parseIsoDateStrict in createSale(), not here (RF-10).
   saleDate: z.string().trim().min(1, "Date is required"),

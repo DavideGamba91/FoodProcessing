@@ -5,6 +5,7 @@ import { adjustStock } from "@/server/stock";
 import type { CurrentUser } from "@/lib/auth/guard";
 
 let testUser: CurrentUser;
+let testCategoryId: string;
 const createdProductIds: string[] = [];
 
 beforeAll(async () => {
@@ -14,6 +15,13 @@ beforeAll(async () => {
     create: { username: "test-stock-integration", passwordHash: "unused", role: "ADMINISTRATOR" },
   });
   testUser = { id: user.id, username: user.username, role: user.role };
+
+  const category = await prisma.productCategory.upsert({
+    where: { name: "Test Stock Integration Category" },
+    update: {},
+    create: { name: "Test Stock Integration Category" },
+  });
+  testCategoryId = category.id;
 });
 
 afterEach(async () => {
@@ -27,11 +35,14 @@ afterEach(async () => {
 
 afterAll(async () => {
   await prisma.user.delete({ where: { id: testUser.id } });
+  await prisma.productCategory.delete({ where: { id: testCategoryId } });
   await prisma.$disconnect();
 });
 
 async function makeProduct(unit: "KG" | "PIECE", openingQuantity: string) {
-  const product = await prisma.product.create({ data: { name: `Stock Test Product ${Date.now()}-${Math.random()}`, unit } });
+  const product = await prisma.product.create({
+    data: { name: `Stock Test Product ${Date.now()}-${Math.random()}`, unit, categoryId: testCategoryId },
+  });
   createdProductIds.push(product.id);
   await prisma.stock.create({ data: { productId: product.id, unit, currentQuantity: openingQuantity } });
   return product;

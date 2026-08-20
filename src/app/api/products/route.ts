@@ -11,7 +11,7 @@ export const GET = withApiAuth(async () => {
 
   const products = await prisma.product.findMany({
     where: { active: true },
-    include: { prices: true, stock: true },
+    include: { prices: true, stock: true, category: true },
     orderBy: { name: "asc" },
   });
 

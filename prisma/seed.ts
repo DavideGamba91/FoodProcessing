@@ -15,7 +15,7 @@
  * Idempotent: re-running upserts rather than duplicating.
  */
 import { PrismaClient, Role, UnitOfMeasure, CustomerType } from "@prisma/client";
-import { applyExpenseCategories, applyPermissionMatrix } from "./seed-data";
+import { applyExpenseCategories, applyProductCategories, applyPermissionMatrix } from "./seed-data";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -35,15 +35,16 @@ const DEV_PASSWORD = "password123";
 const PRODUCTS: Array<{
   name: string;
   unit: UnitOfMeasure;
+  category: string;
   wholesale: string;
   retail: string;
   openingStock: string;
 }> = [
-  { name: "Scamorza", unit: UnitOfMeasure.KG, wholesale: "4500.00", retail: "5200.00", openingStock: "40.500" },
-  { name: "Aged Cheese", unit: UnitOfMeasure.KG, wholesale: "7800.00", retail: "9000.00", openingStock: "18.250" },
-  { name: "Fresh Ricotta", unit: UnitOfMeasure.KG, wholesale: "3200.00", retail: "3900.00", openingStock: "25.000" },
-  { name: "Yoghurt Cup", unit: UnitOfMeasure.PIECE, wholesale: "850.00", retail: "1100.00", openingStock: "300" },
-  { name: "Butter Block", unit: UnitOfMeasure.PIECE, wholesale: "2400.00", retail: "2900.00", openingStock: "120" },
+  { name: "Scamorza", unit: UnitOfMeasure.KG, category: "Cheese", wholesale: "4500.00", retail: "5200.00", openingStock: "40.500" },
+  { name: "Aged Cheese", unit: UnitOfMeasure.KG, category: "Cheese", wholesale: "7800.00", retail: "9000.00", openingStock: "18.250" },
+  { name: "Fresh Ricotta", unit: UnitOfMeasure.KG, category: "Cheese", wholesale: "3200.00", retail: "3900.00", openingStock: "25.000" },
+  { name: "Yoghurt Cup", unit: UnitOfMeasure.PIECE, category: "Dairy", wholesale: "850.00", retail: "1100.00", openingStock: "300" },
+  { name: "Butter Block", unit: UnitOfMeasure.PIECE, category: "Dairy", wholesale: "2400.00", retail: "2900.00", openingStock: "120" },
 ];
 
 async function main() {
@@ -51,6 +52,9 @@ async function main() {
 
   const categoryCount = await applyExpenseCategories(prisma);
   console.log(`  expense categories: ${categoryCount}`);
+
+  const productCategoryCount = await applyProductCategories(prisma);
+  console.log(`  product categories: ${productCategoryCount}`);
 
   const passwordHash = await bcrypt.hash(DEV_PASSWORD, 10);
   const users: Record<string, string> = {};
@@ -69,10 +73,16 @@ async function main() {
   if (!priceAuthorId) throw new Error("CEO user was not created");
 
   for (const p of PRODUCTS) {
+    const category = await prisma.productCategory.upsert({
+      where: { name: p.category },
+      update: { active: true },
+      create: { name: p.category, active: true },
+    });
+
     const product = await prisma.product.upsert({
       where: { name: p.name },
-      update: { unit: p.unit, active: true },
-      create: { name: p.name, unit: p.unit, active: true },
+      update: { unit: p.unit, active: true, categoryId: category.id },
+      create: { name: p.name, unit: p.unit, active: true, categoryId: category.id },
     });
 
     for (const [customerType, price] of [

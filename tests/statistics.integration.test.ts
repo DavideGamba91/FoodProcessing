@@ -347,8 +347,13 @@ describe("getSalesByProduct", () => {
     const user = await prisma.user.create({
       data: { username: `test-stats-byp-${Date.now()}`, passwordHash: "unused", role: "PRODUCTION_MANAGER" },
     });
-    const kgProduct = await prisma.product.create({ data: { name: `Stats Cheese ${Date.now()}`, unit: "KG" } });
-    const pieceProduct = await prisma.product.create({ data: { name: `Stats Eggs ${Date.now()}`, unit: "PIECE" } });
+    const category = await prisma.productCategory.findFirstOrThrow({ where: { active: true } });
+    const kgProduct = await prisma.product.create({
+      data: { name: `Stats Cheese ${Date.now()}`, unit: "KG", categoryId: category.id },
+    });
+    const pieceProduct = await prisma.product.create({
+      data: { name: `Stats Eggs ${Date.now()}`, unit: "PIECE", categoryId: category.id },
+    });
 
     const sale = await prisma.sale.create({
       data: { customerType: "RETAIL_B2C", saleDate: new Date(Date.UTC(YEAR, 0, 1)), netTotal: "100.00", userId: user.id },

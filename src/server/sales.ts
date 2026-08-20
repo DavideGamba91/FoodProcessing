@@ -53,6 +53,12 @@ async function validateSaleInput(
     }
   }
 
+  // Requested extension: a B2B sale needs an invoice number; a Retail sale
+  // needs none — same required-only-for-wholesale shape as customerId above.
+  if (input.customerType === "WHOLESALE_B2B" && !input.invoiceNumber) {
+    addFieldError(errors, "invoiceNumber", "Invoice number is required for a wholesale sale");
+  }
+
   // RF-10: reject non-calendar dates (31/02, etc.).
   const saleDate = parseIsoDateStrict(input.saleDate);
   if (!saleDate) {
@@ -217,6 +223,7 @@ export async function createSale(
       data: {
         customerId: input.customerType === "WHOLESALE_B2B" ? (input.customerId ?? null) : null,
         customerType: input.customerType,
+        invoiceNumber: input.customerType === "WHOLESALE_B2B" ? (input.invoiceNumber ?? null) : null,
         saleDate: validated.saleDate,
         totalDiscountType: validated.totalDiscountType,
         totalDiscountValue: discountValueToDecimal(validated.totalDiscountType, validated.totalDiscountValue),
@@ -313,6 +320,7 @@ export async function updateSale(
       data: {
         customerId: input.customerType === "WHOLESALE_B2B" ? (input.customerId ?? null) : null,
         customerType: input.customerType,
+        invoiceNumber: input.customerType === "WHOLESALE_B2B" ? (input.invoiceNumber ?? null) : null,
         saleDate: validated.saleDate,
         totalDiscountType: validated.totalDiscountType,
         totalDiscountValue: discountValueToDecimal(validated.totalDiscountType, validated.totalDiscountValue),

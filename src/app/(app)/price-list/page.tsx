@@ -17,6 +17,7 @@ interface ProductRow {
   id: string;
   name: string;
   unit: "KG" | "PIECE";
+  categoryName: string;
   wholesaleMinor: number | null;
   retailMinor: number | null;
   wholesaleMinQtyMilli: number | null;
@@ -72,7 +73,7 @@ export default async function PriceListPage({
       ...(unitFilter ? { unit: unitFilter } : {}),
       ...(nameFilter ? { name: { contains: nameFilter, mode: "insensitive" as const } } : {}),
     },
-    include: { prices: true, _count: { select: { saleLines: true } } },
+    include: { prices: true, category: true, _count: { select: { saleLines: true } } },
     orderBy: { [sort.key]: sort.dir },
   });
 
@@ -83,6 +84,7 @@ export default async function PriceListPage({
       id: p.id,
       name: p.name,
       unit: p.unit,
+      categoryName: p.category.name,
       wholesaleMinor: wholesale ? Math.round(Number(wholesale.price) * 100) : null,
       retailMinor: retail ? Math.round(Number(retail.price) * 100) : null,
       wholesaleMinQtyMilli:
@@ -103,6 +105,11 @@ export default async function PriceListPage({
       header: "Unit",
       sortKey: "unit",
       render: (r) => (r.unit === "KG" ? "kg" : "piece"),
+    },
+    {
+      key: "category",
+      header: "Category",
+      render: (r) => r.categoryName,
     },
     {
       key: "wholesale",
@@ -168,11 +175,18 @@ export default async function PriceListPage({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Price List</h1>
-        {canCreate && (
-          <Link href="/price-list/new" className="text-sm text-accent underline">
-            New product
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-3 text-sm">
+          {canCreate && (
+            <Link href="/price-list/categories" className="text-accent underline">
+              Manage categories
+            </Link>
+          )}
+          {canCreate && (
+            <Link href="/price-list/new" className="text-accent underline">
+              New product
+            </Link>
+          )}
+        </div>
       </div>
 
       <TableFilters

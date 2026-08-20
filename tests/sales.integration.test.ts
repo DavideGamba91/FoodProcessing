@@ -12,6 +12,7 @@ import { createSale, updateSale, deleteSale, InsufficientStockError } from "@/se
 import type { CurrentUser } from "@/lib/auth/guard";
 
 let testUser: CurrentUser;
+let testCategoryId: string;
 const createdProductIds: string[] = [];
 const createdCustomerIds: string[] = [];
 
@@ -23,7 +24,9 @@ async function makeProduct(opts: {
   retailPrice?: string;
   stock: string;
 }) {
-  const product = await prisma.product.create({ data: { name: opts.name, unit: opts.unit } });
+  const product = await prisma.product.create({
+    data: { name: opts.name, unit: opts.unit, categoryId: testCategoryId },
+  });
   createdProductIds.push(product.id);
 
   if (opts.wholesalePrice) {
@@ -72,6 +75,13 @@ beforeAll(async () => {
     create: { username: "test-sales-integration", passwordHash: "unused", role: "PRODUCTION_MANAGER" },
   });
   testUser = { id: user.id, username: user.username, role: user.role };
+
+  const category = await prisma.productCategory.upsert({
+    where: { name: "Test Sales Integration Category" },
+    update: {},
+    create: { name: "Test Sales Integration Category" },
+  });
+  testCategoryId = category.id;
 });
 
 afterEach(async () => {
@@ -114,6 +124,7 @@ afterAll(async () => {
   await prisma.stockMovement.deleteMany({ where: { userId: testUser.id } });
   await prisma.sale.deleteMany({ where: { id: { in: leftoverSaleIds } } });
   await prisma.user.delete({ where: { id: testUser.id } });
+  await prisma.productCategory.delete({ where: { id: testCategoryId } });
   await prisma.$disconnect();
 });
 
@@ -125,6 +136,7 @@ describe("createSale — RF-11 (stock verification)", () => {
     const result = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "10.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -144,6 +156,7 @@ describe("createSale — RF-11 (stock verification)", () => {
       createSale(testUser, {
         customerType: "WHOLESALE_B2B",
         customerId: customer.id,
+        invoiceNumber: "INV-TEST",
         saleDate: "2026-06-01",
         lines: [{ productId: product.id, quantity: "10.001", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
         totalDiscountType: "PERCENTAGE",
@@ -162,6 +175,7 @@ describe("createSale — RF-11 (stock verification)", () => {
     await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "100.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -181,6 +195,7 @@ describe("createSale — RF-16 (stock decrement equality)", () => {
     await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "12.250", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -200,6 +215,7 @@ describe("createSale — RF-03 (price historicisation)", () => {
     const result = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -270,6 +286,7 @@ describe("createSale — RF-04/RF-09/RF-12 (validation, all errors at once)", ()
     const result = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -295,6 +312,7 @@ describe("createSale — requested extension: wholesale minimum order quantity",
     const result = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "5.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -318,6 +336,7 @@ describe("createSale — requested extension: wholesale minimum order quantity",
     const result = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "25.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -356,6 +375,7 @@ describe("createSale — requested extension: wholesale minimum order quantity",
     const result = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "0.100", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -376,6 +396,7 @@ describe("createSale — requested extension: wholesale minimum order quantity",
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "25.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -387,6 +408,7 @@ describe("createSale — requested extension: wholesale minimum order quantity",
     const result = await updateSale(testUser, created.saleId, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "5.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -409,6 +431,7 @@ describe("createSale — RF-24 (audit log)", () => {
     await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -428,6 +451,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "5.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -443,6 +467,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     const updated = await updateSale(testUser, created.saleId, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "8.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -466,6 +491,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "10.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -481,6 +507,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
       updateSale(testUser, created.saleId, {
         customerType: "WHOLESALE_B2B",
         customerId: customer.id,
+        invoiceNumber: "INV-TEST",
         saleDate: "2026-06-01",
         lines: [{ productId: product.id, quantity: "10.001", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
         totalDiscountType: "PERCENTAGE",
@@ -502,6 +529,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -518,6 +546,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     await updateSale(testUser, created.saleId, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -546,6 +575,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -558,6 +588,7 @@ describe("updateSale — requested extension: recompute the stock delta", () => 
     await updateSale(testUser, created.saleId, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "2.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -577,6 +608,7 @@ describe("deleteSale — requested extension: restore stock, remove the sale", (
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "7.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",
@@ -608,6 +640,7 @@ describe("deleteSale — requested extension: restore stock, remove the sale", (
     const created = await createSale(testUser, {
       customerType: "WHOLESALE_B2B",
       customerId: customer.id,
+      invoiceNumber: "INV-TEST",
       saleDate: "2026-06-01",
       lines: [{ productId: product.id, quantity: "1.000", lineDiscountType: "PERCENTAGE", lineDiscountValue: "0" }],
       totalDiscountType: "PERCENTAGE",

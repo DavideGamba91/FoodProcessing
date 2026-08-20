@@ -6,6 +6,7 @@ import { createSale } from "@/server/sales";
 import type { CurrentUser } from "@/lib/auth/guard";
 
 let testUser: CurrentUser;
+let testCategoryId: string;
 const createdProductIds: string[] = [];
 const createdCustomerIds: string[] = [];
 const createdSaleIds: string[] = [];
@@ -17,6 +18,13 @@ beforeAll(async () => {
     create: { username: "test-products-integration", passwordHash: "unused", role: "ADMINISTRATOR" },
   });
   testUser = { id: user.id, username: user.username, role: user.role };
+
+  const category = await prisma.productCategory.upsert({
+    where: { name: "Test Products Integration Category" },
+    update: {},
+    create: { name: "Test Products Integration Category" },
+  });
+  testCategoryId = category.id;
 });
 
 afterEach(async () => {
@@ -36,12 +44,13 @@ afterEach(async () => {
 
 afterAll(async () => {
   await prisma.user.delete({ where: { id: testUser.id } });
+  await prisma.productCategory.delete({ where: { id: testCategoryId } });
   await prisma.$disconnect();
 });
 
 describe("updateProductName — requested extension", () => {
   it("renames a product", async () => {
-    const product = await prisma.product.create({ data: { name: `Old Name ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Old Name ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const result = await updateProductName(testUser, product.id, `New Name ${Date.now()}`);
@@ -52,7 +61,7 @@ describe("updateProductName — requested extension", () => {
   });
 
   it("rejects an empty name", async () => {
-    const product = await prisma.product.create({ data: { name: `Product ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Product ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const result = await updateProductName(testUser, product.id, "   ");
@@ -60,9 +69,9 @@ describe("updateProductName — requested extension", () => {
   });
 
   it("rejects a name that collides with another product", async () => {
-    const other = await prisma.product.create({ data: { name: `Taken Name ${Date.now()}`, unit: "KG" } });
+    const other = await prisma.product.create({ data: { name: `Taken Name ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(other.id);
-    const product = await prisma.product.create({ data: { name: `Product B ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Product B ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const result = await updateProductName(testUser, product.id, other.name);
@@ -73,7 +82,7 @@ describe("updateProductName — requested extension", () => {
   });
 
   it("is a no-op success when the name is unchanged", async () => {
-    const product = await prisma.product.create({ data: { name: `Unchanged ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Unchanged ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const result = await updateProductName(testUser, product.id, product.name);
@@ -81,7 +90,7 @@ describe("updateProductName — requested extension", () => {
   });
 
   it("writes exactly one audit entry per rename", async () => {
-    const product = await prisma.product.create({ data: { name: `Audit Product ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Audit Product ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
@@ -94,7 +103,7 @@ describe("updateProductName — requested extension", () => {
 
 describe("updateProductMinQuantity — requested extension (wholesale minimum order quantity)", () => {
   it("requires a wholesale price to already be set", async () => {
-    const product = await prisma.product.create({ data: { name: `No Price Yet ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `No Price Yet ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const result = await updateProductMinQuantity(testUser, product.id, "10");
@@ -104,7 +113,7 @@ describe("updateProductMinQuantity — requested extension (wholesale minimum or
   });
 
   it("sets a minimum quantity on the WHOLESALE_B2B row", async () => {
-    const product = await prisma.product.create({ data: { name: `Min Qty ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Min Qty ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
     await prisma.listPrice.create({
       data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "100.00", updatedById: testUser.id },
@@ -121,7 +130,7 @@ describe("updateProductMinQuantity — requested extension (wholesale minimum or
   });
 
   it("clears the minimum when given an empty value", async () => {
-    const product = await prisma.product.create({ data: { name: `Clear Min Qty ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Clear Min Qty ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
     await prisma.listPrice.create({
       data: {
@@ -144,7 +153,7 @@ describe("updateProductMinQuantity — requested extension (wholesale minimum or
   });
 
   it("is a no-op success clearing a minimum that was never set", async () => {
-    const product = await prisma.product.create({ data: { name: `Never Set ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Never Set ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const result = await updateProductMinQuantity(testUser, product.id, "");
@@ -152,7 +161,7 @@ describe("updateProductMinQuantity — requested extension (wholesale minimum or
   });
 
   it("rejects a fractional value for a PIECE product", async () => {
-    const product = await prisma.product.create({ data: { name: `Pieces ${Date.now()}`, unit: "PIECE" } });
+    const product = await prisma.product.create({ data: { name: `Pieces ${Date.now()}`, unit: "PIECE", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
     await prisma.listPrice.create({
       data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "50.00", updatedById: testUser.id },
@@ -168,7 +177,7 @@ describe("updateProductMinQuantity — requested extension (wholesale minimum or
   });
 
   it("writes exactly one audit entry per update", async () => {
-    const product = await prisma.product.create({ data: { name: `Audit Min Qty ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Audit Min Qty ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
     await prisma.listPrice.create({
       data: { productId: product.id, customerType: "WHOLESALE_B2B", price: "100.00", updatedById: testUser.id },
@@ -184,7 +193,7 @@ describe("updateProductMinQuantity — requested extension (wholesale minimum or
 
 describe("deleteProduct — requested extension (only if never sold)", () => {
   it("deletes a product with no sales, along with its price/stock rows", async () => {
-    const product = await prisma.product.create({ data: { name: `Deletable ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Deletable ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
     await prisma.stock.create({ data: { productId: product.id, unit: "KG", currentQuantity: "10.000" } });
     await prisma.listPrice.create({
@@ -204,7 +213,7 @@ describe("deleteProduct — requested extension (only if never sold)", () => {
   });
 
   it("blocks deletion of a product with any sales history", async () => {
-    const product = await prisma.product.create({ data: { name: `Sold Product ${Date.now()}`, unit: "KG" } });
+    const product = await prisma.product.create({ data: { name: `Sold Product ${Date.now()}`, unit: "KG", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
     await prisma.stock.create({ data: { productId: product.id, unit: "KG", currentQuantity: "10.000" } });
     await prisma.listPrice.create({
@@ -245,7 +254,7 @@ describe("deleteProduct — requested extension (only if never sold)", () => {
   });
 
   it("writes exactly one audit entry per deletion", async () => {
-    const product = await prisma.product.create({ data: { name: `Audit Delete ${Date.now()}`, unit: "PIECE" } });
+    const product = await prisma.product.create({ data: { name: `Audit Delete ${Date.now()}`, unit: "PIECE", categoryId: testCategoryId } });
     createdProductIds.push(product.id);
 
     const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });

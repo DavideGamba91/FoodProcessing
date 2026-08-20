@@ -77,10 +77,11 @@ enum ExpenseType {
 /// SDD: tipo_azione (RF-24), plus application extensions: EXPENSE_DELETE
 /// (Admin/Financial Manager deleting an expense), PERMISSION_MANAGEMENT
 /// (Admin editing the CRUD permission matrix), CUSTOMER_DELETE, SALE_EDIT,
-/// SALE_DELETE, STOCK_ADJUSTMENT (a manual quantity correction), and
+/// SALE_DELETE, STOCK_ADJUSTMENT (a manual quantity correction),
 /// EXPENSE_CATEGORY_MANAGEMENT (Admin activating, deactivating, or deleting
 /// an expense category — mirrors USER_MANAGEMENT covering every admin
-/// action on a User rather than one enum value per toggle).
+/// action on a User rather than one enum value per toggle), and
+/// PRODUCT_CATEGORY_MANAGEMENT (same pattern, for product categories).
 enum AuditAction {
   PRICE_CREATE_UPDATE
   SALE_REGISTER
@@ -94,6 +95,7 @@ enum AuditAction {
   SALE_DELETE
   STOCK_ADJUSTMENT
   EXPENSE_CATEGORY_MANAGEMENT
+  PRODUCT_CATEGORY_MANAGEMENT
 }
 
 /// Application section a permission grant applies to. Matches the
@@ -172,16 +174,35 @@ model RolePermission {
 
 /// SDD: Prodotto (a listino)
 model Product {
-  id     String        @id @default(cuid())
-  name   String        @unique
+  id         String        @id @default(cuid())
+  name       String        @unique
   /// Fixed at creation; drives quantity validation everywhere (RF-08, RF-18).
-  unit   UnitOfMeasure
-  active Boolean       @default(true)
+  unit       UnitOfMeasure
+  active     Boolean       @default(true)
+  /// Requested extension beyond the SDD: every product belongs to exactly
+  /// one admin-managed category (RF-01 area). Required, unlike
+  /// Expense.categoryId's sibling relation only in that both are Restrict —
+  /// see ProductCategory for the admin CRUD this backs.
+  categoryId String
 
+  category  ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   prices    ListPrice[]
   saleLines SaleLine[]
   stock     Stock?
   movements StockMovement[]
+
+  @@index([categoryId])
+}
+
+/// SDD extension: admin-managed product category, mirroring ExpenseCategory.
+/// Only the Administrator may add, deactivate, or delete (gated behind the
+/// PRICE_LIST permission — no dedicated permission section).
+model ProductCategory {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  active Boolean @default(true)
+
+  products Product[]
 }
 
 /// SDD: Prezzo di Listino — one row per (product, customer type) pair (RF-02)
@@ -236,6 +257,9 @@ model Sale {
   /// Null when customerType = RETAIL_B2C (RF-09, RF-14).
   customerId   String?
   customerType CustomerType
+  /// Requested extension: required for WHOLESALE_B2B sales, null for
+  /// RETAIL_B2C — same "required only for B2B" shape as customerId above.
+  invoiceNumber String? @db.VarChar(30)
   /// Date only. Always constructed at UTC midnight so a sale entered in Malawi
   /// (UTC+2) shortly after midnight does not display as the previous day.
   saleDate     DateTime     @db.Date

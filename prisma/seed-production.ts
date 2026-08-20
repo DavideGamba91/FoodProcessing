@@ -23,7 +23,7 @@
 import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-import { applyExpenseCategories, applyPermissionMatrix } from "./seed-data";
+import { applyExpenseCategories, applyProductCategories, applyPermissionMatrix } from "./seed-data";
 
 const prisma = new PrismaClient();
 
@@ -111,6 +111,9 @@ async function main(): Promise<void> {
 
   const categoryCount = await applyExpenseCategories(prisma);
   console.log(`  expense categories: ${categoryCount}`);
+
+  const productCategoryCount = await applyProductCategories(prisma);
+  console.log(`  product categories: ${productCategoryCount}`);
 
   // An Administrator can edit the grid at runtime via /users/permissions, so
   // re-running this script must not silently revert their decisions. Writing

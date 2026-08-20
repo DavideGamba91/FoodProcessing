@@ -89,6 +89,10 @@ export default async function SaleDetailPage({
           <div className="text-muted">Customer</div>
           {sale.customer?.name ?? "Retail / B2C"}
         </div>
+        <div>
+          <div className="text-muted">Invoice n.</div>
+          {sale.invoiceNumber ?? "—"}
+        </div>
       </div>
 
       <DataTable columns={columns} rows={sale.lines} getRowKey={(l) => l.id} emptyMessage="No lines." caption="Sale lines" />

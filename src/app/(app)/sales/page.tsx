@@ -127,6 +127,11 @@ export default async function SalesPage({
       render: (s) => s.customer?.name ?? "Retail",
     },
     {
+      key: "invoiceNumber",
+      header: "Invoice n.",
+      render: (s) => s.invoiceNumber ?? "—",
+    },
+    {
       key: "total",
       header: "Total",
       align: "right",

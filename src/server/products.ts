@@ -27,13 +27,14 @@ export type UpdatePriceResult =
 export const createProductSchema = z.object({
   name: z.string().trim().min(1, "Product name is required"),
   unit: z.enum(["KG", "PIECE"]),
+  categoryId: z.string().min(1, "Category is required"),
 });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 
 export type CreateProductResult =
   | { status: "ok"; productId: string }
-  | { status: "error"; message: string; field?: "name" };
+  | { status: "error"; message: string; field?: "name" | "categoryId" };
 
 /** RF-01: only CEO or Administrator may add a product to the price list. */
 export async function createProduct(
@@ -45,8 +46,15 @@ export async function createProduct(
     return { status: "error", message: "A product with this name already exists", field: "name" };
   }
 
+  const category = await prisma.productCategory.findUnique({ where: { id: input.categoryId } });
+  if (!category || !category.active) {
+    return { status: "error", message: "Selected category was not found", field: "categoryId" };
+  }
+
   const product = await prisma.$transaction(async (tx) => {
-    const created = await tx.product.create({ data: { name: input.name, unit: input.unit } });
+    const created = await tx.product.create({
+      data: { name: input.name, unit: input.unit, categoryId: input.categoryId },
+    });
     await tx.stock.create({ data: { productId: created.id, unit: input.unit, currentQuantity: 0 } });
     await writeAudit(tx, {
       userId: user.id,
@@ -101,6 +109,47 @@ export async function updateProductName(
       userId: user.id,
       action: "PRICE_CREATE_UPDATE",
       entityRef: `Product #${productId} renamed "${product.name}" -> "${trimmed}"`,
+    });
+  });
+
+  return { status: "ok" };
+}
+
+export type UpdateProductCategoryResult =
+  | { status: "ok" }
+  | { status: "error"; message: string };
+
+/**
+ * Requested extension: a product's category may be reassigned after
+ * creation, unlike unit (see the comment on updateProductName above) — a
+ * category is an organizational label, not a value baked into recorded
+ * sale/stock quantities, so changing it has no effect on history.
+ */
+export async function updateProductCategory(
+  user: CurrentUser,
+  productId: string,
+  categoryId: string,
+): Promise<UpdateProductCategoryResult> {
+  const product = await prisma.product.findUnique({ where: { id: productId } });
+  if (!product || !product.active) {
+    return { status: "error", message: "Product not found" };
+  }
+
+  const category = await prisma.productCategory.findUnique({ where: { id: categoryId } });
+  if (!category || !category.active) {
+    return { status: "error", message: "Selected category was not found" };
+  }
+
+  if (categoryId === product.categoryId) {
+    return { status: "ok" };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.product.update({ where: { id: productId }, data: { categoryId } });
+    await writeAudit(tx, {
+      userId: user.id,
+      action: "PRICE_CREATE_UPDATE",
+      entityRef: `Product #${productId} (${product.name}) category changed`,
     });
   });
 

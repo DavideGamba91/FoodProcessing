@@ -17,6 +17,7 @@ export async function createProductAction(
   const parsed = createProductSchema.safeParse({
     name: formData.get("name"),
     unit: formData.get("unit"),
+    categoryId: formData.get("categoryId"),
   });
   if (!parsed.success) {
     return { status: "error", ...fieldErrorsFromZod(parsed.error) };
