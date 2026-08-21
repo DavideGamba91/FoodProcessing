@@ -51,9 +51,11 @@ jobs:
       # reads on every request. Exits non-zero when schema and migrations
       # disagree.
       # migrate diff replays migrations into this database; it must already exist.
+      # Uses Prisma's own connector (`prisma db execute`) rather than shelling
+      # out to psql, since the psql client isn't guaranteed to be preinstalled
+      # on the runner image and this avoids that dependency entirely.
       - name: Create shadow database
-        run: >-
-          psql "$DATABASE_URL" -c "CREATE DATABASE ci_shadow;"
+        run: echo "CREATE DATABASE ci_shadow;" | npx prisma db execute --url "$DATABASE_URL" --stdin
 
       - name: Check migrations describe the schema
         run: >-
