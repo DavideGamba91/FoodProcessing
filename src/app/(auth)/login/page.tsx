@@ -20,12 +20,12 @@ export default async function LoginPage() {
          * this screen still needs to be legible on its own.
          */}
         {/* eslint-disable-next-line @next/next/no-img-element -- static
-            30KB vector, rendered once on this page; next/image's runtime
-            optimizer buys nothing for an SVG it serves unoptimized anyway,
-            and this app avoids extra machinery where a plain tag does the
-            same job (see the no-webfont note in app/layout.tsx). */}
+            asset, rendered once on this page; next/image's runtime
+            optimizer buys nothing here, and this app avoids extra
+            machinery where a plain tag does the same job (see the
+            no-webfont note in app/layout.tsx). */}
         <img
-          src="/balaka-best-seal.svg"
+          src="/balaka-best-seal.png"
           alt="Balaka's Best — Produced in Balaka, Malawi"
           width={112}
           height={99}
