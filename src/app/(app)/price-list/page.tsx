@@ -10,6 +10,7 @@ import { parseSort } from "@/lib/table-params";
 import { PriceEditRow } from "./price-edit-row";
 import { MinQtyEditRow } from "./min-qty-edit-row";
 import { ProductNameCell } from "./product-name-cell";
+import { CategoryEditCell } from "./category-edit-cell";
 import { DeleteProductButton } from "./delete-product-button";
 import { formatQuantity } from "@/lib/validation/quantity";
 
@@ -17,6 +18,7 @@ interface ProductRow {
   id: string;
   name: string;
   unit: "KG" | "PIECE";
+  categoryId: string;
   categoryName: string;
   wholesaleMinor: number | null;
   retailMinor: number | null;
@@ -67,15 +69,18 @@ export default async function PriceListPage({
   const nameFilter = sp.q?.trim() || undefined;
   const isFiltered = unitFilter !== undefined || nameFilter !== undefined;
 
-  const products = await prisma.product.findMany({
-    where: {
-      active: true,
-      ...(unitFilter ? { unit: unitFilter } : {}),
-      ...(nameFilter ? { name: { contains: nameFilter, mode: "insensitive" as const } } : {}),
-    },
-    include: { prices: true, category: true, _count: { select: { saleLines: true } } },
-    orderBy: { [sort.key]: sort.dir },
-  });
+  const [products, activeCategories] = await Promise.all([
+    prisma.product.findMany({
+      where: {
+        active: true,
+        ...(unitFilter ? { unit: unitFilter } : {}),
+        ...(nameFilter ? { name: { contains: nameFilter, mode: "insensitive" as const } } : {}),
+      },
+      include: { prices: true, category: true, _count: { select: { saleLines: true } } },
+      orderBy: { [sort.key]: sort.dir },
+    }),
+    prisma.productCategory.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+  ]);
 
   const rows: ProductRow[] = products.map((p) => {
     const wholesale = p.prices.find((pr) => pr.customerType === "WHOLESALE_B2B");
@@ -84,6 +89,7 @@ export default async function PriceListPage({
       id: p.id,
       name: p.name,
       unit: p.unit,
+      categoryId: p.categoryId,
       categoryName: p.category.name,
       wholesaleMinor: wholesale ? Math.round(Number(wholesale.price) * 100) : null,
       retailMinor: retail ? Math.round(Number(retail.price) * 100) : null,
@@ -109,7 +115,20 @@ export default async function PriceListPage({
     {
       key: "category",
       header: "Category",
-      render: (r) => r.categoryName,
+      render: (r) =>
+        canUpdate ? (
+          <CategoryEditCell
+            productId={r.id}
+            categoryId={r.categoryId}
+            categories={
+              activeCategories.some((c) => c.id === r.categoryId)
+                ? activeCategories
+                : [{ id: r.categoryId, name: r.categoryName }, ...activeCategories]
+            }
+          />
+        ) : (
+          r.categoryName
+        ),
     },
     {
       key: "wholesale",
