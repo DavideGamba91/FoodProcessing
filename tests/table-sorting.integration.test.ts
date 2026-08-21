@@ -119,6 +119,22 @@ describe("product ordering and filtering", () => {
     });
     expect(rows.map((r) => r.name)).toEqual([`zeta-${SUFFIX}`, `middle-${SUFFIX}`]);
   });
+
+  it("filters by category", async () => {
+    const rows = await prisma.product.findMany({
+      where: { name: { contains: SUFFIX }, categoryId: productCategoryId },
+    });
+    expect(rows).toHaveLength(3);
+  });
+
+  it("orders by category name through the relation", async () => {
+    const rows = await prisma.product.findMany({
+      where: { name: { contains: SUFFIX } },
+      include: { category: true },
+      orderBy: { category: { name: "asc" } },
+    });
+    expect(rows).toHaveLength(3);
+  });
 });
 
 describe("expense ordering and date-range filtering", () => {
