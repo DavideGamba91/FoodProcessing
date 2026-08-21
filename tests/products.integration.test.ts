@@ -1,12 +1,19 @@
 /** Integration tests against the real database, mirroring tests/expenses.integration.test.ts. */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { prisma } from "@/lib/db";
-import { updateProductName, deleteProduct, updateProductMinQuantity } from "@/server/products";
+import {
+  updateProductName,
+  deleteProduct,
+  updateProductMinQuantity,
+  updateProductCategory,
+} from "@/server/products";
 import { createSale } from "@/server/sales";
 import type { CurrentUser } from "@/lib/auth/guard";
 
 let testUser: CurrentUser;
 let testCategoryId: string;
+let otherCategoryId: string;
+let inactiveCategoryId: string;
 const createdProductIds: string[] = [];
 const createdCustomerIds: string[] = [];
 const createdSaleIds: string[] = [];
@@ -25,6 +32,20 @@ beforeAll(async () => {
     create: { name: "Test Products Integration Category" },
   });
   testCategoryId = category.id;
+
+  const other = await prisma.productCategory.upsert({
+    where: { name: "Test Products Integration Category (Other)" },
+    update: { active: true },
+    create: { name: "Test Products Integration Category (Other)" },
+  });
+  otherCategoryId = other.id;
+
+  const inactive = await prisma.productCategory.upsert({
+    where: { name: "Test Products Integration Category (Inactive)" },
+    update: { active: false },
+    create: { name: "Test Products Integration Category (Inactive)", active: false },
+  });
+  inactiveCategoryId = inactive.id;
 });
 
 afterEach(async () => {
@@ -45,6 +66,8 @@ afterEach(async () => {
 afterAll(async () => {
   await prisma.user.delete({ where: { id: testUser.id } });
   await prisma.productCategory.delete({ where: { id: testCategoryId } });
+  await prisma.productCategory.delete({ where: { id: otherCategoryId } });
+  await prisma.productCategory.delete({ where: { id: inactiveCategoryId } });
   await prisma.$disconnect();
 });
 
@@ -95,6 +118,72 @@ describe("updateProductName — requested extension", () => {
 
     const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
     await updateProductName(testUser, product.id, `Renamed ${Date.now()}`);
+    const after = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+
+    expect(after - before).toBe(1);
+  });
+});
+
+describe("updateProductCategory — requested extension (admin reassigns a product's category)", () => {
+  it("reassigns a product to a different active category", async () => {
+    const product = await prisma.product.create({
+      data: { name: `Recategorize ${Date.now()}`, unit: "KG", categoryId: testCategoryId },
+    });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductCategory(testUser, product.id, otherCategoryId);
+    expect(result.status).toBe("ok");
+
+    const reloaded = await prisma.product.findUnique({ where: { id: product.id } });
+    expect(reloaded!.categoryId).toBe(otherCategoryId);
+  });
+
+  it("is a no-op success when the category is unchanged", async () => {
+    const product = await prisma.product.create({
+      data: { name: `Same Category ${Date.now()}`, unit: "KG", categoryId: testCategoryId },
+    });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductCategory(testUser, product.id, testCategoryId);
+    expect(result.status).toBe("ok");
+  });
+
+  it("rejects an inactive category", async () => {
+    const product = await prisma.product.create({
+      data: { name: `Reject Inactive ${Date.now()}`, unit: "KG", categoryId: testCategoryId },
+    });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductCategory(testUser, product.id, inactiveCategoryId);
+    expect(result.status).toBe("error");
+
+    const reloaded = await prisma.product.findUnique({ where: { id: product.id } });
+    expect(reloaded!.categoryId).toBe(testCategoryId);
+  });
+
+  it("rejects a nonexistent category", async () => {
+    const product = await prisma.product.create({
+      data: { name: `Reject Missing ${Date.now()}`, unit: "KG", categoryId: testCategoryId },
+    });
+    createdProductIds.push(product.id);
+
+    const result = await updateProductCategory(testUser, product.id, "nonexistent-category-id");
+    expect(result.status).toBe("error");
+  });
+
+  it("reports an error for a nonexistent product", async () => {
+    const result = await updateProductCategory(testUser, "nonexistent-id", otherCategoryId);
+    expect(result.status).toBe("error");
+  });
+
+  it("writes exactly one audit entry per reassignment", async () => {
+    const product = await prisma.product.create({
+      data: { name: `Audit Category ${Date.now()}`, unit: "KG", categoryId: testCategoryId },
+    });
+    createdProductIds.push(product.id);
+
+    const before = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
+    await updateProductCategory(testUser, product.id, otherCategoryId);
     const after = await prisma.auditEntry.count({ where: { userId: testUser.id, action: "PRICE_CREATE_UPDATE" } });
 
     expect(after - before).toBe(1);
