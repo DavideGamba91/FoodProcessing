@@ -4,7 +4,6 @@ import { useActionState, useMemo, useReducer } from "react";
 import { createSaleAction, type SaleFormState } from "./actions";
 import { calculateSale, MAX_SALE_LINES, type DiscountType } from "@/lib/sales/calc";
 import { validateQuantity } from "@/lib/validation/quantity";
-import { parseMoneyInput } from "@/lib/format/money";
 import { ErrorSummary } from "@/components/ui/error-summary";
 import { BlockingBanner } from "@/components/ui/blocking-banner";
 import { Button } from "@/components/ui/button";
@@ -175,10 +174,13 @@ export function NewSaleForm({
           : product.retailPriceMinor
         : null;
       const quantityResult = product ? validateQuantity(line.quantity, product.unit) : { valid: false as const };
-      const discountValue =
-        line.lineDiscountType === "PERCENTAGE"
-          ? Number(line.lineDiscountValue) || 0
-          : (parseMoneyInput(line.lineDiscountValue) ?? 0);
+      // lineDiscountValue is already in the discount's target unit — 0-100
+      // for PERCENTAGE, minor units (tambala) for FIXED_AMOUNT — because
+      // DiscountInput's onChange reports it that way (see its module
+      // comment). Re-parsing a FIXED_AMOUNT value through parseMoneyInput
+      // here would treat an already-converted minor-units number as raw
+      // decimal-MWK text and convert it a second time.
+      const discountValue = Number(line.lineDiscountValue) || 0;
 
       return {
         unitPriceMinor: priceMinor ?? 0,
@@ -187,10 +189,8 @@ export function NewSaleForm({
       };
     });
 
-    const totalDiscountValue =
-      state.totalDiscountType === "PERCENTAGE"
-        ? Number(state.totalDiscountValue) || 0
-        : (parseMoneyInput(state.totalDiscountValue) ?? 0);
+    // Same reasoning as lineDiscountValue above: already the target unit.
+    const totalDiscountValue = Number(state.totalDiscountValue) || 0;
 
     return calculateSale({
       lines: calcLines,
